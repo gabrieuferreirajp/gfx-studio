@@ -2,7 +2,7 @@ import { Pencil, MousePointerClick, LogOut, Lock, Unlock, Scaling, Expand, Stret
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { smartFillStyle } from './SmartFill';
 import { blendCss, gradientMask, invertedBlend } from '../document/transparency';
-import { createObject, type Tool, type VectorObject } from '../document/model';
+import { createObject, type Tool, type VectorObject, MAX_SIZE } from '../document/model';
 import { useEditor } from '../state/EditorContext';
 import { clampZoom, fitViewport, screenToDocument, zoomAt } from '../document/viewport';
 import { commandsToSvg, mapCommands, penCommands, type Point } from '../geometry/pathGeometry';
@@ -34,11 +34,13 @@ import { createPathText } from '../text/textTools';
 import { DocumentGrid, GuidesLayer } from './GuidesLayer';
 import { snapLines, snapPoint } from '../geometry/guides';
 import { useWorkspace } from '../workspace/WorkspaceContext';
+import { CharacterPanel } from '../workspace/CharacterPanel';
 import { useCutTools } from './useCutTools';
 import { useConnectorTool } from './useConnectorTool';
 import { useEffectTools } from './useEffectTools';
 import { useMaskBrush } from './useMaskBrush';
 import { useCloneStamp } from './useCloneStamp';
+import { usePaintBrush } from './usePaintBrush';
 import { cropLocal } from '../bitmap/imageCrop';
 import { objectInside } from '../geometry/hitTest';
 import { maskActive, maskSvg } from '../bitmap/layerMask';
@@ -151,6 +153,7 @@ const captions: Partial<Record<Tool, string>> = {
   connector: 'Conector reto: arraste de um objeto a outro (encaixa nos cantos, lados, centro e nós); acompanha os objetos',
   elbowConnector: 'Conector de ângulo reto: arraste de um objeto a outro; acompanha os objetos',
   roundConnector: 'Conector de ângulo reto arredondado: arraste de um objeto a outro; acompanha os objetos',
+  brush: 'Pincel: arraste para pintar (sem bitmap selecionado, cria uma camada de pintura) · Alt+clique pega a cor · Shift+clique liga com reta · [ ] tamanho · Shift+[ ] dureza · 1–0 opacidade · X troca cores · botão direito: seletor de pincel',
   cloneStamp: 'Carimbo: Alt+clique marca a origem · pinte para copiar · [ e ] mudam o tamanho · tamanho, dureza, opacidade e Alinhado na barra',
   maskBrush: 'Pincel de máscara: pinte sobre o objeto · preto oculta, branco revela · Alt + arrastar com o botão direito: ← → tamanho, ↑ ↓ dureza · botão direito: seletor de pincel · X troca a cor',
   dropShadow: 'Sombra: arraste a partir do objeto até onde a sombra deve ficar · arraste a ponta (quadrado) para ajustar · opacidade, desfoque e cor na barra',
@@ -189,7 +192,8 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
   const cut = useCutTools();
   const connector = useConnectorTool();
   const effectsTool = useEffectTools();
-  const maskBrush = useMaskBrush(), stamp = useCloneStamp();
+  const maskBrush = useMaskBrush(), stamp = useCloneStamp(), paintBrush = usePaintBrush();
+  const pressureOf = (e: { pointerType: string; pressure: number }) => e.pointerType === 'pen' ? Math.max(0.02, e.pressure) : 1;
   const fitted = useRef(new WeakSet<object>()), autoFitOn = useRef(false);
   // Qualquer mudança de vista que não seja um enquadramento (zoom, rolagem, mão) desliga o reenquadramento automático.
   useEffect(() => { if (!fitted.current.has(viewport)) autoFitOn.current = false; }, [viewport]);
@@ -268,7 +272,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     const element = ref.current!;
     function wheel(event: WheelEvent) {
       event.preventDefault();
-      if (creation.current || freehand.current || pan.current || paths.isDragging() || curves.isDragging() || nodes.isDragging() || manipulation.isDragging() || dimension.isDragging() || deform.isDragging() || cut.isDragging() || connector.isDragging() || effectsTool.isDragging() || maskBrush.isDragging() || stamp.isDragging() || textFrame.isDragging() || spacing.isDragging() || corners.isDragging() || gradientTool.isDragging()) return;
+      if (creation.current || freehand.current || pan.current || paths.isDragging() || curves.isDragging() || nodes.isDragging() || manipulation.isDragging() || dimension.isDragging() || deform.isDragging() || cut.isDragging() || connector.isDragging() || effectsTool.isDragging() || maskBrush.isDragging() || stamp.isDragging() || paintBrush.isDragging() || textFrame.isDragging() || spacing.isDragging() || corners.isDragging() || gradientTool.isDragging()) return;
       const bounds = element.getBoundingClientRect();
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1);
       smoothZoom(event.clientX - bounds.left, event.clientY - bounds.top, Math.exp(-Math.max(-600, Math.min(600, delta)) * 0.0015));
@@ -300,7 +304,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     let p = screenToDocument(viewport, event.clientX - bounds.left, event.clientY - bounds.top);
     // Ferramentas de desenho encaixam em linhas-guia e na grade (Alinhar a); Alt desliga, como nas guias dinâmicas.
     if (snapTools.includes(tool) && !(event as { altKey?: boolean }).altKey) p = snapPoint(p, snapLines(document, workspaceLayout), 8 / viewport.zoom);
-    return { x: Math.max(-10000, Math.min(10000, p.x)), y: Math.max(-10000, Math.min(10000, p.y)) };
+    return { x: Math.max(-MAX_SIZE, Math.min(MAX_SIZE, p.x)), y: Math.max(-MAX_SIZE, Math.min(MAX_SIZE, p.y)) };
   }
   function screen(event: { clientX: number; clientY: number; currentTarget: SVGSVGElement }) { const bounds = event.currentTarget.getBoundingClientRect(); return { x: event.clientX - bounds.left, y: event.clientY - bounds.top }; }
   // Objetos bloqueados são ignorados nos cliques: o clique passa para o que está embaixo.
@@ -351,6 +355,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
   function down(event: PointerEvent<SVGSVGElement>) {
     if (creation.current || freehand.current || pan.current || paths.isDragging() || curves.isDragging() || nodes.isDragging() || manipulation.isDragging()) return;
     // Pincel de máscara (Photoshop): Alt + botão direito arrastando ajusta tamanho/dureza; botão direito abre o seletor de pincel.
+    if (event.button === 2 && paintBrush.active) { event.preventDefault(); if (paintBrush.right(point(event), event.pointerId, event.clientX, event.clientY, event.altKey)) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (event.button === 2 && maskBrush.active) { event.preventDefault(); if (maskBrush.right(point(event), event.pointerId, event.clientX, event.clientY, event.altKey)) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (event.button !== 0 && event.button !== 1) return;
     // Preventing pointer default keeps inputs focused; end their edit explicitly.
@@ -374,6 +379,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     if (deform.active) { if (deform.down(event.target as Element, p, event.pointerId, idAt(event.clientX, event.clientY), event)) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (mesh.active) { mesh.down(event.target as Element, p, idAt(event.clientX, event.clientY), event.shiftKey || event.ctrlKey); return; }
     if (maskBrush.active) { if (maskBrush.down(p, event.pointerId, idAt(event.clientX, event.clientY))) event.currentTarget.setPointerCapture(event.pointerId); return; }
+    if (paintBrush.active) { if (paintBrush.down(p, event.pointerId, idAt(event.clientX, event.clientY), event.altKey, event.shiftKey, pressureOf(event))) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (stamp.active) { if (stamp.down(p, event.pointerId, idAt(event.clientX, event.clientY), event.altKey)) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (effectsTool.active) { if (effectsTool.down(p, event.pointerId, idAt(event.clientX, event.clientY))) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (cut.active) { if (cut.down(p, event.pointerId, idAt(event.clientX, event.clientY))) event.currentTarget.setPointerCapture(event.pointerId); return; }
@@ -437,6 +443,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     if (gradientTool.isDragging()) { gradientTool.move(point(event), event.pointerId); return; }
     if (isDimension) { dimension.move(point(event), event.ctrlKey); return; }
     if (deform.isDragging()) { deform.move(point(event), event.pointerId, event); return; }
+    if (paintBrush.active) { const svg = event.currentTarget, coalesced = paintBrush.isDragging() ? event.nativeEvent.getCoalescedEvents?.() : undefined; paintBrush.move(point(event), event.pointerId, coalesced?.map(e => point({ clientX: e.clientX, clientY: e.clientY, currentTarget: svg })), { x: event.clientX, y: event.clientY }, coalesced?.map(pressureOf), pressureOf(event)); return; }
     if (stamp.active) { const svg = event.currentTarget, coalesced = stamp.isDragging() ? event.nativeEvent.getCoalescedEvents?.() : undefined; stamp.move(point(event), event.pointerId, coalesced?.map(e => point({ clientX: e.clientX, clientY: e.clientY, currentTarget: svg }))); return; }
     if (maskBrush.active) { const svg = event.currentTarget, coalesced = maskBrush.isDragging() ? event.nativeEvent.getCoalescedEvents?.() : undefined; maskBrush.move(point(event), event.pointerId, coalesced?.map(e => point({ clientX: e.clientX, clientY: e.clientY, currentTarget: svg })), { x: event.clientX, y: event.clientY }); return; }
     if (effectsTool.active) { effectsTool.move(point(event), event.pointerId); return; }
@@ -468,6 +475,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     if (deform.isDragging()) { if (event.type === 'pointerup') deform.move(point(event), event.pointerId, event); deform.up(event.pointerId); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
     if (isDimension) { dimension.up(event.pointerId); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
     if (textFrame.isDragging()) { textFrame.up(event.pointerId, event.type !== 'pointerup'); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
+    if (paintBrush.active) { paintBrush.up(event.pointerId); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
     if (stamp.active) { stamp.up(event.pointerId); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
     if (maskBrush.active) { maskBrush.up(event.pointerId); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
     if (effectsTool.active) { effectsTool.up(event.pointerId); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
@@ -502,7 +510,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
       // PowerClip: duplo clique no quadro abre o conteúdo; duplo clique fora do conteúdo conclui a edição.
       if (tool === 'select' && clipEdit) { if (!id || !allContents(document.objects, clipEdit).some(o => o.id === id)) clipCommand('finish'); return; }
       const p = point(event), frame = document.objects.find(o => o.id === id && frames.has(o.id)) ?? frameAt(document.objects.filter(o => frames.has(o.id)), p, []);
-      if (tool === 'select' && frame) { clipCommand('edit', frame.id); return; } nodes.doubleClick(window.document.elementFromPoint(event.clientX, event.clientY) ?? (event.target as Element), point(event)); }} onPointerDown={down} onPointerMove={move} onPointerLeave={() => { maskBrush.leave(); stamp.leave(); setHoverId(null); }} onPointerUp={finish} onPointerCancel={finish} onAuxClick={e => e.preventDefault()} onContextMenu={event => { event.preventDefault(); if (maskBrush.active) return; if (Date.now() - suppressMenu.current < 1500 || manipulation.isTransforming()) { suppressMenu.current = 0; return; } if (clipPick) { pickClipFrame(null); return; }
+      if (tool === 'select' && frame) { clipCommand('edit', frame.id); return; } nodes.doubleClick(window.document.elementFromPoint(event.clientX, event.clientY) ?? (event.target as Element), point(event)); }} onPointerDown={down} onPointerMove={move} onPointerLeave={() => { paintBrush.leave(); maskBrush.leave(); stamp.leave(); setHoverId(null); }} onPointerUp={finish} onPointerCancel={finish} onAuxClick={e => e.preventDefault()} onContextMenu={event => { event.preventDefault(); if (maskBrush.active || paintBrush.active) return; if (Date.now() - suppressMenu.current < 1500 || manipulation.isTransforming()) { suppressMenu.current = 0; return; } if (clipPick) { pickClipFrame(null); return; }
       const top = topObjectAt(event.clientX, event.clientY);
       if (top && lockedIds.has(top)) { window.dispatchEvent(new CustomEvent('vectorstudio:context-menu', { detail: { x: event.clientX, y: event.clientY, items: [{ label: 'Desbloquear objeto', run: () => lockCommand(false, top) }, { label: 'Desbloquear todos os objetos', run: () => lockCommand(false, 'all') }] } })); return; }
       if (tool === 'nodes') { const items = nodes.contextItems(window.document.elementFromPoint(event.clientX, event.clientY) ?? (event.target as Element), point(event)); if (items) window.dispatchEvent(new CustomEvent('vectorstudio:context-menu', { detail: { x: event.clientX, y: event.clientY, items } })); return; } if (tool === 'zoom') { const s = screen(event); smoothZoom(s.x, s.y, 0.5); return; } const id = targetId(event.target), p = point(event), b = manipulation.selected.length ? boundsOf(manipulation.selected) : null;
@@ -520,6 +528,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
         {cut.element}
         {connector.element}
         {effectsTool.element}
+        {paintBrush.element}
         {maskBrush.element}
         {stamp.element}
         {hoverId && tool === 'select' && (() => { const unit = selectionIds(document.objects, hoverId), shapes = document.objects.filter(o => unit.includes(o.id) && !o.clipParent && o.type !== 'text'); return <path className="hover-outline" d={shapes.map(o => commandsToSvg(worldCommands(o))).join(' ')} fill="none" stroke="#1e7cf2" strokeWidth={1.5 / viewport.zoom} pointerEvents="none" />; })()}
@@ -571,6 +580,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
         {nodes.marquee && <rect className="selection-marquee" x={Math.min(nodes.marquee.start.x, nodes.marquee.end.x)} y={Math.min(nodes.marquee.start.y, nodes.marquee.end.y)} width={Math.abs(nodes.marquee.end.x - nodes.marquee.start.x)} height={Math.abs(nodes.marquee.end.y - nodes.marquee.start.y)} strokeWidth={1 / viewport.zoom} strokeDasharray={`${4 / viewport.zoom} ${3 / viewport.zoom}`} pointerEvents="none" />}
       </g>
     </svg>
+    {workspaceLayout.characterPanel && (editingObject || (tool === 'text' && document.objects.some(o => o.type === 'text' && selectedIds.includes(o.id)))) && <CharacterPanel />}
     {editingObject && <TextEditor key={editingObject.id} object={editingObject} close={(removed, escape) => { setEditingText(null); if (escape) setTool('select'); if (removed) select(null); else select(editingObject.id); }} />}
     {tool === 'select' && !editing && powerClipFrame && <PowerClipBar frame={powerClipFrame} viewport={viewport} command={action => { if (action === 'select') { clipCommand('edit', powerClipFrame.id); setSelection(directContents(document.objects, powerClipFrame.id).map(o => o.id)); return; } clipCommand(action); }} />}
     {editing && <div className="clip-edit-bar" role="status">Editando PowerClip ({allContents(document.objects, editing.id).length} objeto(s))<button onClick={() => clipCommand('finish')}>Concluir edição</button></div>}

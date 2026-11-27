@@ -25,6 +25,8 @@ import {ContextMenu,menuSeparator,type MenuItem} from './workspace/ContextMenu';
 import {EffectsDialog} from './workspace/EffectsDialog';
 import {DistortDialog} from './workspace/DistortDialog';
 import {BitmapDialog} from './workspace/BitmapDialog';
+import {BlurDialog} from './workspace/BlurDialog';
+import {NoiseDialog} from './workspace/NoiseDialog';
 import {ShapingDialogs,openShapingWindow} from './workspace/ShapingDialogs';
 import {PdfPagesDialog} from './workspace/PdfPagesDialog';
 import {PrintPreview} from './workspace/PrintPreview';
@@ -75,6 +77,7 @@ function Editor() {
   const files = useProjectFiles();
   useAutoBackup(layout.autoBackup, layout.autoBackupMinutes, setMessage);
   const [paintDialog,setPaintDialog]=useState<'fill'|'outline'|null>(null);
+  const [dropping,setDropping]=useState(false);
   const [exporting,setExporting]=useState(false),[tracing,setTracing]=useState<TracePreset|null>(null),[centerline,setCenterline]=useState<CenterlinePreset|null>(null);
   const importInput=useRef<HTMLInputElement>(null);
   const latest=useRef(editor);latest.current=editor;
@@ -85,10 +88,41 @@ function Editor() {
   function print(){finishEditing();setMessage('Preparando impressão…');void printDocument(latest.current.document).then(setMessage,error=>setMessage(error instanceof Error?error.message:'Não foi possível imprimir.'));}
   function newDocument(){finishEditing();welcome.set(false);editor.openTab({...createDocument(),name:`Sem título-${++untitled.current}`},null);}
   function viewCenter(){const svg=window.document.querySelector('.canvas-viewport')?.getBoundingClientRect();const v=latest.current.viewport;return svg?screenToDocument(v,svg.width/2,svg.height/2):{x:document.artboard.width/2,y:document.artboard.height/2};}
+  const insertImageRef=useRef<((blob:Blob)=>Promise<void>)|null>(null);insertImageRef.current=insertImage;
   async function insertImage(blob:Blob){
     try{const object=await imageObjectFromBlob(blob,viewCenter(),document.artboard.width,document.artboard.height);addObjects([object]);setMessage('Bitmap inserido. Bitmaps › Rastreamento de contorno converte em vetores.');}
     catch(error){setMessage(error instanceof Error?error.message:'Não foi possível inserir a imagem.');}
   }
+  /**
+   * Arrastar arquivos do Explorador para a janela: projetos e desenhos (GFXS, CDR, PDF, AI, EPS, SVG, DXF, DWG) abrem
+   * numa aba nova (PDF com várias páginas vira páginas); imagens entram no documento aberto (ou num documento novo).
+   */
+  const filesRef=useRef(files);filesRef.current=files;
+  async function openDropped(list:File[]){
+    finishEditing();
+    const images=/\.(png|jpe?g|gif|webp|bmp|tiff?|ico|avif)$/i, rejected:string[]=[];
+    for(const file of list){
+      if(/\.(gfxs|vectorstudio)$/i.test(file.name)||externalKind(file.name)){await filesRef.current.openDropped(file);continue;}
+      if(file.type.startsWith('image/')||images.test(file.name)){
+        if(welcome.get()){newDocument();await new Promise(r=>setTimeout(r,80));}
+        await insertImageRef.current?.(file);continue;
+      }
+      rejected.push(file.name);
+    }
+    if(rejected.length)latest.current.setMessage(`Formato não suportado: ${rejected.join(', ')}. Arraste projetos .gfxs, CDR, PDF, AI, EPS, SVG, DXF, DWG ou imagens.`);
+  }
+  const dropRef=useRef(openDropped);dropRef.current=openDropped;
+  useEffect(()=>{
+    let depth=0;
+    const isFiles=(e:DragEvent)=>!!e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
+    const over=(e:DragEvent)=>{if(!isFiles(e))return;e.preventDefault();e.dataTransfer!.dropEffect='copy';};
+    const enter=(e:DragEvent)=>{if(!isFiles(e))return;depth++;setDropping(true);};
+    const leave=(e:DragEvent)=>{if(!isFiles(e))return;depth=Math.max(0,depth-1);if(!depth)setDropping(false);};
+    const drop=(e:DragEvent)=>{if(!isFiles(e))return;e.preventDefault();depth=0;setDropping(false);void dropRef.current([...e.dataTransfer!.files]);};
+    window.addEventListener('dragover',over);window.addEventListener('dragenter',enter);window.addEventListener('dragleave',leave);window.addEventListener('drop',drop);
+    return()=>{window.removeEventListener('dragover',over);window.removeEventListener('dragenter',enter);window.removeEventListener('dragleave',leave);window.removeEventListener('drop',drop);};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
   const copied=()=>{const {document,selectedIds}=latest.current;const ids=clipContents(document.objects,selectedIds);return document.objects.filter(o=>ids.includes(o.id));};
   async function pasteFromMenu(){
     try{
@@ -199,7 +233,7 @@ function Editor() {
     const selected=document.objects.filter(o=>selectedIds.includes(o.id)),frame=selected.find(o=>document.objects.some(c=>c.clipParent===o.id));
     const run=(action:()=>void)=>()=>{finishEditing();action();};
     const view:MenuItem={label:'Exibir',submenu:[{label:'Réguas',checked:layout.rulers,run:()=>setLayout(s=>({...s,rulers:!s.rulers}))},{label:'Tema escuro',checked:dark,run:()=>setLayout(s=>({...s,theme:dark?'light':'dark'}))},{label:'Ajustar página à tela',run:fitToScreen}]};
-    const properties:MenuItem={label:'Objetos e camadas',key:'Alt+Enter',checked:inspectorShown,run:toggleInspector};
+    const properties:MenuItem={label:'Camadas',key:'Alt+Enter',checked:inspectorShown,run:toggleInspector};
     if(!selected.length)return [
       {label:'Visualização de tela cheia',key:'F9',run:()=>setPreview(true)},view,menuSeparator,
       {label:'Criar objeto',submenu:([['rectangle','Retângulo','F6'],['ellipse','Elipse','F7'],['polygon','Polígono','Y'],['star','Estrela',''],['spiral','Espiral','A'],['graph','Papel milimetrado','D'],['freehand','Mão livre','F5'],['text','Texto','F8']] as const).map(([id,label,key])=>({label,key,run:()=>setTool(id)}))},
@@ -277,7 +311,7 @@ function Editor() {
     <MenuBar print={print} open={files.open} save={files.save} saveAs={files.saveAs} newDocument={newDocument} importImage={()=>importInput.current?.click()} exportFile={()=>setExporting(true)} paste={()=>void pasteFromMenu()} copy={cut=>void copyFromMenu(cut)} canTrace={!!selectedImage}/>
     {files.saved > 0 && <SavedToast key={files.saved} />}
     {files.message && <div className={`file-message ${files.error ? 'file-error' : ''}`} role={files.error ? 'alert' : 'status'}>{files.message}<button aria-label="Fechar aviso" onClick={files.dismiss}><X size={14} /></button></div>}
-    <DockLayout panels={{standard,property:<PropertyBar/>,tools:<Toolbar/>,inspector:<ObjectsPanel/>,palette:<ColorPalette/>,documentPalette:<DocumentPalette/>}}><DocumentTabs newDocument={newDocument}/><Canvas rulers={layout.rulers}/><div className="page-strip"><PageNavigator/><span>{document.artboard.width} × {document.artboard.height} px</span><span className="workspace-operation" role="status">{booleanMessage}</span></div></DockLayout>
+    <DockLayout panels={{standard,property:<PropertyBar/>,tools:<Toolbar/>,inspector:<ObjectsPanel/>,palette:<ColorPalette/>,documentPalette:<DocumentPalette/>}}><DocumentTabs newDocument={newDocument}/><Canvas rulers={layout.rulers}/><div className="page-strip"><PageNavigator/><span>{Math.round(document.artboard.width).toLocaleString('pt-BR')} × {Math.round(document.artboard.height).toLocaleString('pt-BR')} px</span><span className="workspace-operation" role="status">{booleanMessage}</span></div></DockLayout>
     <footer className="statusbar"><div><active.icon size={14} /><strong>{active.label}</strong><span className="status-hint">{statusHint}</span></div><div><span className="object-count">{(()=>{const n=new Set(document.objects.filter(o=>selectedIds.includes(o.id)&&(!o.clipParent||!selectedIds.includes(o.clipParent))).map(o=>o.groupPath?.[0]??o.id)).size;return n?`${n} ${n===1?'objeto selecionado':'objetos selecionados'}`:`${document.objects.length} ${document.objects.length===1?'objeto':'objetos'}`;})()}</span><span className="footer-divider" /><span className="zoom-value" aria-label="Zoom atual">{Number((viewport.zoom * 100).toFixed(1))}%</span><button className="fit-button" title="Ajustar prancheta à tela" onClick={() => { finishEditing(); fitToScreen(); }}><Scan size={14} /><span>Ajustar à tela</span></button><span className="footer-divider" /><PaintStatus editFill={()=>{finishEditing();setPaintDialog('fill');}} editOutline={()=>{finishEditing();setPaintDialog('outline');}}/></div></footer>
     <WorkspaceSettings/>
     <EffectsDialog/>
@@ -285,6 +319,8 @@ function Editor() {
     <TextToolsDialogs/>
     <DistortDialog/>
     <BitmapDialog/>
+    <BlurDialog/>
+    <NoiseDialog/>
     <ShapingDialogs/>
     <PdfPagesDialog/>
     <PrintPreview/>
@@ -296,6 +332,7 @@ function Editor() {
     {documentDialog&&<DocumentDialog close={()=>setDocumentDialog(false)}/>}
     {exporting&&<ExportDialog close={()=>setExporting(false)}/>}
     <CloseGuard save={files.saveAndConfirm}/>
+    {dropping&&<div className="drop-overlay" aria-hidden="true"><div><strong>Solte para abrir no GFX Studio</strong><span>Projetos, CDR, PDF (todas as páginas), AI, EPS, SVG, DXF e DWG abrem numa aba nova · imagens entram no desenho aberto</span></div></div>}
     <RecoveryDialog/>
     {preview&&<FullScreenPreview close={closePreview}/>}
     {paintDialog==='fill'&&<FillDialog close={()=>setPaintDialog(null)}/>}

@@ -19,7 +19,7 @@ test('importação rejeita JSON inválido, versão futura e estruturas incomplet
   for (const source of ['{', 'null', '[]', '{}', JSON.stringify({ ...fixture(), version: 2 }), JSON.stringify({ ...fixture(), artboard: null })]) assert.throws(() => parseProject(source));
 });
 test('importação rejeita IDs repetidos, tipos desconhecidos, URLs e números fora dos limites', () => {
-  for (const patch of [{ id: 'duplicate' }, { type: 'script' }, { fill: 'url(x)' }, { width: 0 }, { height: 20001 }, { x: 20001 }, { y: '12' }, { text: null, type: 'text' }]) {
+  for (const patch of [{ id: 'duplicate' }, { type: 'script' }, { fill: 'url(x)' }, { width: 0 }, { height: 800001 }, { x: 800001 }, { y: '12' }, { text: null, type: 'text' }]) {
     const document = fixture();
     document.objects[1].id = 'duplicate';
     Object.assign(document.objects[0], patch);

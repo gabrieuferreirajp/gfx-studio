@@ -8,7 +8,7 @@ import { fitBounds, zoomAt } from '../document/viewport';
 import { isHidden } from '../document/layers';
 import { finishEditing } from '../state/useProjectFiles';
 
-const levels = [10, 25, 50, 75, 100, 200, 400, 800, 1600, 3200];
+const levels = [0.5, 1, 2, 5, 10, 25, 50, 75, 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200, 100000];
 /** Objetos visíveis (o conteúdo de PowerClip fica dentro do quadro e não conta). */
 const visibleRoots = (document: VectorDocument) => document.objects.filter(o => !isHidden(document, o) && !o.clipParent);
 /** Zoom em todos os objetos (F4 no CorelDRAW): enquadra tudo o que existe na página atual, dentro ou fora dela. */

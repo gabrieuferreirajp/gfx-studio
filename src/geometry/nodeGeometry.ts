@@ -1,3 +1,4 @@
+import { MAX_SIZE } from '../document/model.ts';
 import type { NodeMode, VectorObject } from '../document/model.ts';
 import { createPathObject, type PenNode, type Point } from './pathGeometry.ts';
 import { normalizeCommands, splitContours } from './compoundPaths.ts';
@@ -51,7 +52,7 @@ export function encodePath(path: EditablePath): PathGeometry | null {
     if(parts.some(p=>!p))return null;
     const commands=parts.flatMap(p=>p!.commands!.map(c=>c.type==='Z'?c:c.type==='C'?{...c,x:c.x+p!.x,y:c.y+p!.y,x1:c.x1+p!.x,y1:c.y1+p!.y,x2:c.x2+p!.x,y2:c.y2+p!.y}:{...c,x:c.x+p!.x,y:c.y+p!.y}));
     const geometry=normalizeCommands(commands);
-    if(geometry.width>10000||geometry.height>10000||Math.abs(geometry.x)>10000||Math.abs(geometry.y)>10000||commands.length>10000)return null;
+    if(geometry.width>MAX_SIZE||geometry.height>MAX_SIZE||Math.abs(geometry.x)>MAX_SIZE||Math.abs(geometry.y)>MAX_SIZE||commands.length>10000)return null;
     return {...geometry,nodeModes:path.nodes.map(n=>n.mode)};
   }
   const result = createPathObject(path.nodes, path.closed, '#000000');
@@ -60,7 +61,7 @@ export function encodePath(path: EditablePath): PathGeometry | null {
     const first = result.commands![0];
     if (first.type === 'M') result.commands!.splice(-1, 0, { type: 'L', x: first.x, y: first.y });
   }
-  if (![result.x, result.y, result.width, result.height].every(Number.isFinite) || Math.abs(result.x) > 10000 || Math.abs(result.y) > 10000 || result.width > 10000 || result.height > 10000) return null;
+  if (![result.x, result.y, result.width, result.height].every(Number.isFinite) || Math.abs(result.x) > MAX_SIZE || Math.abs(result.y) > MAX_SIZE || result.width > MAX_SIZE || result.height > MAX_SIZE) return null;
   return { x: result.x, y: result.y, width: result.width, height: result.height, commands: result.commands, pathSize: result.pathSize, nodeModes: path.nodes.map(n => n.mode) };
 }
 export function moveNode(path: EditablePath, index: number, position: Point): EditablePath {

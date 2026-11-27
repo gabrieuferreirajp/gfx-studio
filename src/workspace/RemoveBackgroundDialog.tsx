@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/EditorContext';
 import { finishEditing } from '../state/useProjectFiles';
 import type { LayerMask, VectorObject } from '../document/model';
-import { aiAlpha, aiInput, removeBackground, type RemoveBackgroundOptions } from '../bitmap/removeBackground';
+import { aiAlpha, aiInput, averageMasks, flipInputH, flipMaskH, guidedRefine, removeBackground, type RemoveBackgroundOptions } from '../bitmap/removeBackground';
 import { desktop } from '../io/desktop';
 import { loadImage, maskBox, maskPixels } from '../bitmap/layerMask';
 import { useDialogDrag } from './useDialogDrag';
@@ -45,7 +45,7 @@ export function RemoveBackgroundDialog() {
   const [target, setTarget] = useState<VectorObject | null>(null), [options, setOptions] = useState<RemoveBackgroundOptions>({ tolerance: 22, inner: false, softness: 1 });
   const [busy, setBusy] = useState(false), ref = useRef<HTMLDialogElement>(null), move = useDialogDrag();
   // IA (fotos, fundo complexo) quando o modelo está instalado com o aplicativo; senão, pela cor da borda.
-  const [aiReady, setAiReady] = useState(false), [mode, setMode] = useState<Mode>('color'), [edge, setEdge] = useState(30), [status, setStatus] = useState('');
+  const [aiReady, setAiReady] = useState(false), [mode, setMode] = useState<Mode>('color'), [edge, setEdge] = useState(30), [refine, setRefine] = useState(50), [status, setStatus] = useState('');
   const aiMask = useRef<Float32Array | null>(null), image = useRef<HTMLImageElement | null>(null);
   useEffect(() => { void desktop?.removeBackgroundAIAvailable?.().then(ok => { setAiReady(!!ok); if (ok) setMode('ai'); }).catch(() => {}); }, []);
   const original = useRef<VectorObject[] | null>(null), pixels = useRef<ImageData | null>(null), result = useRef<LayerMask | null>(null);
@@ -78,12 +78,17 @@ export function RemoveBackgroundDialog() {
             setStatus('Analisando a imagem com IA…');
             const c = window.document.createElement('canvas'); c.width = AI; c.height = AI;
             const ctx = c.getContext('2d', { willReadFrequently: true })!; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(image.current!, 0, 0, AI, AI);
-            const t0 = performance.now(), r = await desktop.removeBackgroundAI(aiInput(ctx.getImageData(0, 0, AI, AI)));
+            const t0 = performance.now(), input = aiInput(ctx.getImageData(0, 0, AI, AI)), r = await desktop.removeBackgroundAI(input);
             if (cancelled) return;
             if (!r.ok) throw new Error(r.error);
-            aiMask.current = r.mask; setStatus(`IA: ${Math.round(performance.now() - t0)} ms (${r.provider === 'dml' ? 'placa de vídeo' : 'processador'})`);
+            // Segunda passada com a foto espelhada: a média das duas erra menos nas bordas e nas partes finas.
+            let mask = r.mask;
+            const mirrored = await desktop.removeBackgroundAI(flipInputH(input, AI));
+            if (cancelled) return;
+            if (mirrored.ok) mask = averageMasks(r.mask, flipMaskH(mirrored.mask, AI));
+            aiMask.current = mask; setStatus(`IA: ${Math.round(performance.now() - t0)} ms (${r.provider === 'dml' ? 'placa de vídeo' : 'processador'})`);
           }
-          alpha = aiAlpha(aiMaskAt(aiMask.current, p.width, p.height), edge);
+          alpha = aiAlpha(guidedRefine(p, aiMaskAt(aiMask.current, p.width, p.height), refine), edge);
         } else alpha = removeBackground(p, options);
         const mask = await maskFrom(target, alpha, p.width, p.height);
         if (cancelled) return;
@@ -93,7 +98,7 @@ export function RemoveBackgroundDialog() {
       finally { if (!cancelled) setBusy(false); }
     }, 120);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [target, options, mode, edge]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [target, options, mode, edge, refine]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!target) return null;
   const finish = (apply: boolean) => {
     const id = target.id, mask = result.current, base = original.current!;
@@ -113,6 +118,7 @@ export function RemoveBackgroundDialog() {
         </span>
         {mode === 'ai' ? <>
           <p className="muted">A IA separa o objeto principal (pessoa, produto, animal…) do fundo, como no Photoshop. Roda no seu computador, sem internet. O resultado é uma máscara de camada: refine com o Pincel de máscara.</p>
+          <label className="settings-row" title="Encaixa a borda no contorno real da foto (a IA trabalha em baixa resolução). 0 desliga. Valores altos seguem melhor cabelo e detalhes finos.">Ajustar à imagem<input type="range" min={0} max={100} value={refine} onChange={e => setRefine(Number(e.target.value))} /><span>{refine}</span></label>
           <label className="settings-row" title="Baixo: borda suave (cabelo, pelos). Alto: borda nítida (produtos, logotipos).">Firmeza da borda<input type="range" min={0} max={100} value={edge} onChange={e => setEdge(Number(e.target.value))} /><span>{edge}</span></label>
         </> : <>
           <p className="muted">O fundo é detectado pelas cores da borda da imagem. Funciona melhor com fundo liso ou de poucas cores (estúdio, logotipo, produto). O resultado é uma máscara de camada: dá para refinar com o Pincel de máscara.</p>

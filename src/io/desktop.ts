@@ -2,6 +2,8 @@
 export interface DesktopBridge {
   /** Estilos das fontes instaladas (família, nome do estilo, peso, itálico, variável). */
   fontFaces?: () => Promise<{ family: string; style: string; weight: number; italic: boolean; variable: boolean }[]>;
+  /** Caminho no disco de um arquivo arrastado do Explorador (Electron webUtils). */
+  pathForFile?: (file: File) => string;
   fileInfo?: (paths: string[]) => Promise<{ path: string; exists: boolean; size: number }[]>;
   fontFamilies: () => Promise<string[]>;
   fontFile: (family: string, bold: boolean, italic: boolean, weight?: number) => Promise<{ bytes: ArrayBuffer; synthetic: boolean } | null>;

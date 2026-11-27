@@ -1,7 +1,7 @@
 import type { DocumentUnit } from './units.ts';
 import type { BlendMode } from './transparency.ts';
 import type { ArrowKind } from './paint.ts';
-export type Tool = 'select' | 'rectangle' | 'ellipse' | 'text' | 'line' | 'pen' | 'nodes' | 'freehand' | 'polygon' | 'star' | 'spiral' | 'graph' | 'zoom' | 'pan' | 'eyedropper' | 'pentool' | 'bspline' | 'polyline' | 'threepoint' | 'dimension' | 'transparency' | 'crop' | 'knife' | 'eraser' | 'virtualDelete' | 'envelope' | 'perspective' | 'mesh' | 'dimHV' | 'dimAngle' | 'dimSegment' | 'callout' | 'smartFill' | 'connector' | 'elbowConnector' | 'roundConnector' | 'dropShadow' | 'contour' | 'blockShadow' | 'lasso' | 'maskBrush' | 'cloneStamp';
+export type Tool = 'select' | 'rectangle' | 'ellipse' | 'text' | 'line' | 'pen' | 'nodes' | 'freehand' | 'polygon' | 'star' | 'spiral' | 'graph' | 'zoom' | 'pan' | 'eyedropper' | 'pentool' | 'bspline' | 'polyline' | 'threepoint' | 'dimension' | 'transparency' | 'crop' | 'knife' | 'eraser' | 'virtualDelete' | 'envelope' | 'perspective' | 'mesh' | 'dimHV' | 'dimAngle' | 'dimSegment' | 'callout' | 'smartFill' | 'connector' | 'elbowConnector' | 'roundConnector' | 'dropShadow' | 'contour' | 'blockShadow' | 'lasso' | 'maskBrush' | 'cloneStamp' | 'brush';
 export type NodeMode = 'corner' | 'smooth' | 'symmetric';
 export type VectorKind = 'rectangle' | 'ellipse' | 'text' | 'path' | 'image';
 export type PathCommand = { type: 'M' | 'L'; x: number; y: number } | { type: 'C'; x1: number; y1: number; x2: number; y2: number; x: number; y: number } | { type: 'Z' };
@@ -27,6 +27,8 @@ export interface VectorObject {
   /** Espaçamento entre caracteres em % da largura do espaço (CorelDRAW; 0 = normal). */
   letterSpacing?: number;
   italic?: boolean;
+  /** Caixa das letras (Photoshop/CorelDRAW): só muda a exibição; o texto digitado fica como está e volta ao remover. */
+  textCase?: TextCase;
   underline?: boolean;
   /** Objeto oculto (Objeto › Ocultar, olho no painel Objetos): não aparece, não é clicado nem exportado. */
   hidden?: boolean;
@@ -172,6 +174,7 @@ export interface SymbolLink { id: string; instance: string; matrix: [number, num
 export interface ObjectStyle { id: string; name: string; props: Partial<VectorObject> }
 /** Símbolo: objetos em coordenadas próprias (canto superior esquerdo em 0,0). */
 export interface SymbolDef { id: string; name: string; objects: VectorObject[] }
+export type TextCase = 'upper' | 'lower' | 'title' | 'sentence';
 export type CornerType = 'round' | 'scallop' | 'chamfer';
 export interface Shadow { x: number; y: number; blur: number; color: string; opacity: number }
 export interface VectorDocument {
@@ -207,7 +210,9 @@ export interface Guideline { id: string; axis: 'x' | 'y'; position: number }
 export interface Layer { id: string; name: string; visible: boolean; locked: boolean; printable: boolean }
 export interface DocumentPage { id: string; name: string; objects: VectorObject[] }
 export const labels: Record<VectorKind, string> = { rectangle: 'Retângulo', ellipse: 'Elipse', text: 'Texto', path: 'Caminho', image: 'Bitmap' };
-export const MAX_SIZE = 20000;
+/** Página de até 100 m (outdoors e painéis em escala real, como no CorelDRAW); objetos podem ir além da página. */
+export const MAX_PAGE = 378000;
+export const MAX_SIZE = 800000;
 export function createDocument(): VectorDocument {
   // Página padrão: A4 em pé (210 × 297 mm), em milímetros, como no CorelDRAW.
   return { version: 1, unit: 'mm', id: crypto.randomUUID(), name: 'Sem título', artboard: { width: 793.7, height: 1122.52 }, objects: [] };
@@ -250,7 +255,7 @@ function applyAction(document: VectorDocument, action: DocumentAction): VectorDo
   if (action.type === 'set-palette') return { ...document, palette: [...new Set(action.palette.filter(c => /^#[0-9a-f]{6}$/i.test(c)).map(c => c.toLowerCase()))].slice(0, 1000) };
   if (action.type === 'set-document') {
     const name = action.name?.trim().slice(0, 256), size = action.artboard;
-    const valid = (v: number) => Number.isFinite(v) && v >= 1 && v <= 10000;
+    const valid = (v: number) => Number.isFinite(v) && v >= 1 && v <= MAX_PAGE;
     return { ...document, ...(name ? { name } : {}), ...(size && valid(size.width) && valid(size.height) ? { artboard: { width: size.width, height: size.height } } : {}) };
   }
   if (action.type === 'set-unit') return { ...document, unit: action.unit };

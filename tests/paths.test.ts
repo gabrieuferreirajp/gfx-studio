@@ -96,8 +96,8 @@ test('importação rejeita comandos malformados, alças inválidas e estilos ins
   ]) assert.throws(() => parseProject(JSON.stringify({ ...createDocument(), objects: [{ ...path, ...patch }] })));
 });
 test('limites numéricos mantêm geometria e contornos serializáveis', () => {
-  assert.deepEqual(boundedPoint({ x: -200, y: 20000 }), { x: -200, y: 10000 });
-  assert.deepEqual(boundedPoint({ x: -20000, y: 0 }), { x: -10000, y: 0 });
+  assert.deepEqual(boundedPoint({ x: -200, y: 900000 }), { x: -200, y: 800000 });
+  assert.deepEqual(boundedPoint({ x: -900000, y: 0 }), { x: -800000, y: 0 });
   const node = dragHandle({ x: 0, y: 0 }, { x: 20000, y: 20000 });
   const path = createPathObject([node, { x: 10000, y: 10000 }], true, '#000000');
   const document = { ...createDocument(), objects: [path] };

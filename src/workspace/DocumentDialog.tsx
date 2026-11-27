@@ -1,3 +1,4 @@
+import { MAX_PAGE } from '../document/model';
 import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/EditorContext';
 import { documentUnits, fromUnit, toUnit, unitDefinitions, unitStep, type DocumentUnit } from '../document/units';
@@ -10,7 +11,7 @@ export function DocumentDialog({ close }: { close: () => void }) {
   const [name, setName] = useState(document.name), [unit, setUnit] = useState<DocumentUnit>(document.unit ?? 'px');
   const [size, setSize] = useState(document.artboard);
   useEffect(() => { ref.current?.showModal(); }, []);
-  const field = (key: 'width' | 'height', label: string) => <label className="settings-row">{label}<input type="number" min={toUnit(1, unit)} max={toUnit(10000, unit)} step={unitStep(unit)} value={Number(toUnit(size[key], unit).toPrecision(6))} onChange={e => { const v = fromUnit(Number(e.target.value), unit); if (Number.isFinite(v) && v > 0) setSize({ ...size, [key]: Math.min(10000, v) }); }} /><span>{unitDefinitions[unit].short}</span></label>;
+  const field = (key: 'width' | 'height', label: string) => <label className="settings-row">{label}<input type="number" min={toUnit(1, unit)} max={toUnit(MAX_PAGE, unit)} step={unitStep(unit)} value={Number(toUnit(size[key], unit).toPrecision(6))} onChange={e => { const v = fromUnit(Number(e.target.value), unit); if (Number.isFinite(v) && v > 0) setSize({ ...size, [key]: Math.min(MAX_PAGE, v) }); }} /><span>{unitDefinitions[unit].short}</span></label>;
   return <dialog ref={ref} className="workspace-settings" onCancel={close} onClose={close}><form method="dialog" onSubmit={e => { e.preventDefault(); commitEdit(); dispatch({ type: 'set-document', name, artboard: size }); if (unit !== (document.unit ?? 'px')) dispatch({ type: 'set-unit', unit }); commitEdit(); fitToScreen(); close(); }}>
     <h2>Propriedades do documento</h2>
     <label className="settings-row">Nome<input value={name} maxLength={256} onChange={e => setName(e.target.value)} /></label>

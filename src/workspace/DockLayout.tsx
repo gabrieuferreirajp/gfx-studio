@@ -48,7 +48,7 @@ export function DockLayout({panels,children}:{panels:Record<PanelId,ReactNode>;c
   const open=layout.inspectorOpen;
   const show=()=>{finishEditing();setLayout(s=>({...s,inspectorOpen:!open}));};
   const tabs=<div className="docker-tabs" role="tablist" aria-orientation="vertical" aria-label="Janelas encaixadas">
-   <button role="tab" aria-label="Objetos" aria-selected={open} title={open?'Fechar Objetos':'Abrir Objetos e camadas (Alt+Enter)'} onClick={show}><Layers2 size={15}/><span>Objetos</span></button>
+   <button role="tab" aria-label="Camadas" aria-selected={open} title={open?'Fechar Camadas':'Abrir Camadas (Alt+Enter)'} onClick={show}><Layers2 size={15}/><span>Camadas</span></button>
   </div>;
   return <div key={id} className={`docker-host ${open?'is-open':''}`}>
    {open&&<section className={`dock-panel panel-${id}`} style={width?{width}:undefined} aria-label={panelNames[id]}>

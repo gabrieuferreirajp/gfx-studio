@@ -7,7 +7,7 @@ import type { Pixels } from './bitmapTrace.ts';
  * (anti-serrilhado) e manchas soltas são limpas. Devolve a opacidade de cada pixel (0 = fundo, 255 = objeto).
  */
 export interface RemoveBackgroundOptions { tolerance: number; inner: boolean; softness: number }
-const dist = (r: number, g: number, b: number, c: number[]) => { const mr = (r + c[0]) / 2, dr = r - c[0], dg = g - c[1], db = b - c[2]; return Math.sqrt((2 + mr / 256) * dr * dr + 4 * dg * dg + (2 + (255 - mr) / 256) * db * db) / 3; };
+export const dist = (r: number, g: number, b: number, c: number[]) => { const mr = (r + c[0]) / 2, dr = r - c[0], dg = g - c[1], db = b - c[2]; return Math.sqrt((2 + mr / 256) * dr * dr + 4 * dg * dg + (2 + (255 - mr) / 256) * db * db) / 3; };
 
 /** Cores de fundo: grupos de cor que ocupam boa parte da borda da imagem (até 3). */
 export function borderColors(pixels: Pixels): number[][] {
@@ -84,5 +84,65 @@ export function aiInput(pixels: Pixels): Float32Array {
 export function aiAlpha(mask: Uint8ClampedArray, edge: number): Uint8ClampedArray {
   const lo = Math.max(0, Math.min(0.45, edge / 220)) * 255, hi = 255 - lo, out = new Uint8ClampedArray(mask.length);
   for (let i = 0; i < mask.length; i++) out[i] = hi > lo ? Math.round((mask[i] - lo) / (hi - lo) * 255) : mask[i] >= 128 ? 255 : 0;
+  return out;
+}
+
+/** Espelha na horizontal a entrada do modelo (3 canais × size × size) — usado para rodar a IA duas vezes e tirar a média. */
+export function flipInputH(input: Float32Array, size: number): Float32Array {
+  const out = new Float32Array(input.length);
+  for (let c = 0; c < 3; c++) for (let y = 0; y < size; y++) { const row = c * size * size + y * size; for (let x = 0; x < size; x++) out[row + x] = input[row + size - 1 - x]; }
+  return out;
+}
+/** Espelha na horizontal uma máscara size × size (desfaz o espelhamento da entrada). */
+export function flipMaskH(mask: Float32Array, size: number): Float32Array {
+  const out = new Float32Array(mask.length);
+  for (let y = 0; y < size; y++) { const row = y * size; for (let x = 0; x < size; x++) out[row + x] = mask[row + size - 1 - x]; }
+  return out;
+}
+/** Média de duas máscaras do mesmo tamanho (a IA vê a foto normal e espelhada; onde as duas concordam o resultado é mais seguro). */
+export function averageMasks(a: Float32Array, b: Float32Array): Float32Array {
+  const out = new Float32Array(a.length); for (let i = 0; i < out.length; i++) out[i] = (a[i] + b[i]) / 2; return out;
+}
+
+/** Média em janela (2r+1)² com somas acumuladas: tempo proporcional ao número de pixels, não ao raio. */
+function boxMean(src: Float32Array, w: number, h: number, r: number): Float32Array {
+  const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
+  for (let y = 0; y < h; y++) {
+    const row = y * w; let sum = 0;
+    for (let x = -r; x <= r; x++) sum += src[row + Math.min(w - 1, Math.max(0, x))];
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = sum / (2 * r + 1);
+      sum += src[row + Math.min(w - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let y = -r; y <= r; y++) sum += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = sum / (2 * r + 1);
+      sum += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+    }
+  }
+  return out;
+}
+/**
+ * Refina a borda da máscara usando a própria foto como guia (filtro guiado): a máscara da IA é de baixa resolução e
+ * fica "borrada"; aqui a transição é puxada para onde a imagem realmente muda de cor (contorno, cabelo, pelos).
+ * `strength` 0–100 controla o alcance (0 = não mexe). Devolve a máscara 0–255 no mesmo tamanho.
+ */
+export function guidedRefine(pixels: Pixels, mask: Uint8ClampedArray, strength: number): Uint8ClampedArray {
+  if (strength <= 0) return mask;
+  const { width: w, height: h, data } = pixels, n = w * h;
+  const r = Math.max(1, Math.round(Math.max(w, h) * 0.0015 + (strength / 100) * Math.max(w, h) * 0.012)), eps = 1e-4;
+  const I = new Float32Array(n), P = new Float32Array(n), II = new Float32Array(n), IP = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const g = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255, p = mask[i] / 255;
+    I[i] = g; P[i] = p; II[i] = g * g; IP[i] = g * p;
+  }
+  const mI = boxMean(I, w, h, r), mP = boxMean(P, w, h, r), mII = boxMean(II, w, h, r), mIP = boxMean(IP, w, h, r);
+  const a = new Float32Array(n), b = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const v = mII[i] - mI[i] * mI[i]; a[i] = (mIP[i] - mI[i] * mP[i]) / (v + eps); b[i] = mP[i] - a[i] * mI[i]; }
+  const mA = boxMean(a, w, h, r), mB = boxMean(b, w, h, r), out = new Uint8ClampedArray(n);
+  for (let i = 0; i < n; i++) out[i] = Math.round(Math.max(0, Math.min(1, mA[i] * I[i] + mB[i])) * 255);
   return out;
 }

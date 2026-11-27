@@ -1,5 +1,5 @@
 import { AlignCenter, AlignLeft, AlignRight, Bold, FlipVertical2, Italic, Underline, Unlink } from 'lucide-react';
-import type { PathTextVertical, VectorObject } from '../document/model';
+import type { PathTextVertical, TextCase, VectorObject } from '../document/model';
 import { detachPathText } from '../text/textTools';
 import { fromUnit, toUnit, unitDefinitions, unitStep } from '../document/units';
 import { useEditor } from '../state/EditorContext';
@@ -47,6 +47,14 @@ export function TextControls({ compact = false }: { compact?: boolean }) {
     dispatch({ type: 'set-objects', objects: document.objects.map(o => texts.some(t => t.id === o.id) ? updateText(o, patch, browserMeasure) : o) });
     commitEdit();
   }
+  /** Caixa das letras: clicar de novo no botão ativo volta ao texto como foi digitado. Não fecha a edição do texto. */
+  function setCase(mode: TextCase) {
+    const next = texts[0]?.textCase === mode ? null : mode;
+    commitEdit();
+    dispatch({ type: 'set-objects', objects: document.objects.map(o => texts.some(t => t.id === o.id) ? updateText(o, { textCase: next }, browserMeasure) : o) });
+    commitEdit();
+  }
+  const caseButton = (mode: TextCase, glyph: string, label: string) => <button type="button" className={`text-toggle text-case ${texts[0]?.textCase === mode ? 'active' : ''}`} aria-pressed={texts[0]?.textCase === mode} aria-label={label} title={`${label} (clique de novo para voltar ao original)`} onPointerDown={e => e.preventDefault()} onClick={() => setCase(mode)}>{glyph}</button>;
   const toggle = (key: 'bold' | 'italic' | 'underline', label: string, Icon: typeof Bold) => <button type="button" className={`text-toggle ${style[key] ? 'active' : ''}`} aria-pressed={style[key]} aria-label={label} title={label} onClick={() => { finishEditing(); apply({ [key]: !style[key] }); }}><Icon size={15} /></button>;
   const align = (value: TextAlign, label: string, Icon: typeof AlignLeft) => <button type="button" className={`text-toggle ${style.textAlign === value ? 'active' : ''}`} aria-pressed={style.textAlign === value} aria-label={label} title={label} onClick={() => { finishEditing(); apply({ textAlign: value }); }}><Icon size={15} /></button>;
   return <div className={`text-controls ${compact ? 'compact' : ''}`}>
@@ -58,6 +66,7 @@ export function TextControls({ compact = false }: { compact?: boolean }) {
       onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={e => { const value = Number(e.target.value); if (Number.isFinite(value) && value >= 1 && value <= 3000 && value !== style.fontSize) apply({ fontSize: value }); else e.target.value = String(style.fontSize); }} />
     <select className="font-size-presets" aria-label="Tamanhos de fonte predefinidos" title="Tamanhos predefinidos" value="" onChange={e => { if (e.target.value) apply({ fontSize: Number(e.target.value) }); }}><option value="">pt ▾</option>{fontSizes.map(s => <option key={s} value={s}>{s}</option>)}</select>
     {toggle('bold', 'Negrito', Bold)}{toggle('italic', 'Itálico', Italic)}{toggle('underline', 'Sublinhado', Underline)}
+    {texts.length > 0 && !texts.some(t => t.fontSize === undefined) && <span className="text-case-group" role="group" aria-label="Caixa das letras">{caseButton('upper', 'TT', 'Caixa alta (tudo maiúsculo)')}{caseButton('title', 'Tt', 'Iniciais maiúsculas (cada palavra)')}{caseButton('sentence', 'Aa.', 'Primeira letra da frase')}{caseButton('lower', 'tt', 'Caixa baixa (tudo minúsculo)')}</span>}
     <span className="command-divider" />
     {align('left', 'Alinhar à esquerda', AlignLeft)}{align('center', 'Centralizar', AlignCenter)}{align('right', 'Alinhar à direita', AlignRight)}
     {texts.length > 0 && <>

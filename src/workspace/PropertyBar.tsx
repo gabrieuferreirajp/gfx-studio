@@ -5,6 +5,7 @@ import {SmartFillControls} from '../components/SmartFill';
 import {EffectToolControls} from '../components/useEffectTools';
 import {MaskBrushControls} from '../components/useMaskBrush';
 import {CloneStampControls} from '../components/useCloneStamp';
+import {PaintBrushControls} from '../components/usePaintBrush';
 import {ZoomControls} from '../components/ZoomControls';
 import {LassoControls} from '../components/useCutTools';
 import {useWorkspace} from './WorkspaceContext';
@@ -47,6 +48,7 @@ export function PropertyBar(){
   :tool==='smartFill'?<SmartFillControls/>
   :tool==='dropShadow'||tool==='contour'||tool==='blockShadow'?<EffectToolControls tool={tool}/>
   :tool==='lasso'?<LassoControls/>
+  :tool==='brush'?<PaintBrushControls/>
   :tool==='maskBrush'?<MaskBrushControls/>
   :tool==='cloneStamp'?<CloneStampControls/>
   :tool==='zoom'?<ZoomControls/>

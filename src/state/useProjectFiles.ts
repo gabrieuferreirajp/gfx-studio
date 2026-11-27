@@ -10,6 +10,19 @@ import { useWorkspace } from '../workspace/WorkspaceContext';
 import { pageList } from '../document/pages';
 import { exportScene, toSvg } from '../io/exporters';
 import { browserMeasure } from '../text/textMeasure';
+import { updateText } from '../text/textLayout';
+import type { VectorObject } from '../document/model';
+/**
+ * Textos salvos com linha vazia no fim (comum em CDR importado) tinham a caixa mais alta que as letras; ao abrir,
+ * a caixa é medida de novo para a seleção e o alinhamento usarem só o que aparece.
+ */
+function fitTextBoxes(document: VectorDocument): VectorDocument {
+  const trailing = (o: VectorObject) => o.type === 'text' && o.fontSize !== undefined && !o.paragraph && !o.textPath && /\n\s*$/.test(o.text ?? '');
+  const fix = (objects: VectorObject[]) => objects.some(trailing) ? objects.map(o => trailing(o) ? updateText(o, {}, browserMeasure) : o) : objects;
+  const objects = fix(document.objects), pages = document.pages?.map(p => { const next = fix(p.objects); return next === p.objects ? p : { ...p, objects: next }; });
+  const pagesSame = !pages || pages.every((p, i) => p === document.pages![i]);
+  return objects === document.objects && pagesSame ? document : { ...document, objects, ...(pages ? { pages } : {}) };
+}
 /** Fecha a Tela de boas-vindas ao abrir um documento (evento, para não criar dependência circular). */
 const welcomeClose = () => window.dispatchEvent(new CustomEvent('vectorstudio:welcome-close'));
 
@@ -108,8 +121,9 @@ export function useProjectFiles() {
     } catch (cause) { report(cause, 'Não foi possível salvar o projeto.'); return false; }
     finally { busy.current = false; }
   }
-  function load(document: VectorDocument, opened: { path: string; name: string } | null, text: string) {
+  function load(raw: VectorDocument, opened: { path: string; name: string } | null, text: string) {
     finishEditing();
+    const document = fitTextBoxes(raw);
     if (opened?.path) { rememberRecent(opened.path, opened.name); void rememberThumbnail(opened.path, document); }
     welcomeClose();
     // Como no CorelDRAW, cada arquivo aberto ganha sua própria aba (o mesmo arquivo só alterna para ela).
@@ -169,6 +183,30 @@ export function useProjectFiles() {
     const chosen = event.target.files?.[0];
     event.target.value = '';
     if (!chosen || busy.current) return;
+    await openFileObject(chosen);
+  }
+  /**
+   * Arquivo arrastado do Explorador: no aplicativo instalado abre pelo caminho (o projeto continua ligado ao arquivo,
+   * e PDF com várias páginas vira páginas do documento); no navegador, pelo conteúdo do arquivo.
+   */
+  async function openDropped(file: File) {
+    const path = desktop?.pathForFile?.(file);
+    if (path && desktop?.openPath) {
+      if (busy.current) return;
+      finishEditing(); busy.current = true;
+      try {
+        setError(false); setMessage(`Abrindo ${file.name}…`);
+        const result = await desktop.openPath(path);
+        if (!result.ok) throw new Error(result.error);
+        await openResult(result.file);
+      } catch (cause) { report(cause, `Não foi possível abrir ${file.name}.`); }
+      finally { busy.current = false; }
+      return;
+    }
+    await openFileObject(file);
+  }
+  async function openFileObject(chosen: File) {
+    if (busy.current) return;
     busy.current = true;
     try {
       // CorelDRAW (.cdr), PDF, AI, EPS e SVG são convertidos em objetos editáveis.
@@ -186,5 +224,5 @@ export function useProjectFiles() {
     } catch (cause) { report(cause, 'Não foi possível abrir o projeto.'); }
     finally { busy.current = false; }
   }
-  return { input, saveAndConfirm: () => save(false), save: () => void save(false), saveAs: () => void save(true), open: () => void open(), onFile, file, message, error, saved, dismiss: () => setMessage('') };
+  return { input, openDropped, saveAndConfirm: () => save(false), save: () => void save(false), saveAs: () => void save(true), open: () => void open(), onFile, file, message, error, saved, dismiss: () => setMessage('') };
 }

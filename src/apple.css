@@ -1,0 +1,213 @@
+/* GFX Studio — visual Apple (iOS/macOS). Carregado por último: só sobrescreve a aparência, não o layout. */
+.desktop-app,.app{
+  --blue:#007aff;--blue-press:#0062cc;--on-blue:#fff;
+  --surface:#f2f3f7;--subtle:#ffffff;--workspace:#e4e6ec;
+  --border:rgba(60,70,90,.16);--hair:rgba(60,70,90,.12);
+  --text:#1c1c1e;--muted:#6e6e73;
+  --accent:var(--blue);--accent-bg:rgba(0,122,255,.13);
+  --glass:rgba(250,250,253,.95);--glass-border:rgba(60,70,90,.14);
+  --track:rgba(120,120,128,.16);--field:rgba(255,255,255,.92);
+  --r-s:6px;--r-m:9px;--r-l:12px;
+  --shadow-pop:0 10px 34px rgba(20,24,40,.22),0 1px 0 rgba(255,255,255,.6) inset;
+  --shadow-knob:0 1px 3px rgba(0,0,0,.3),0 0 0 .5px rgba(0,0,0,.08);
+  --ease:cubic-bezier(.2,.8,.2,1);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.desktop-app.dark,.app.dark{
+  --blue:#0a84ff;--blue-press:#0a6fd6;
+  --surface:#242428;--subtle:#2c2c31;--workspace:#18181b;
+  --border:rgba(255,255,255,.13);--hair:rgba(255,255,255,.1);
+  --text:#f2f2f7;--muted:#9a9aa3;
+  --accent:#4da3ff;--accent-bg:rgba(10,132,255,.28);
+  --glass:rgba(44,44,50,.95);--glass-border:rgba(255,255,255,.14);
+  --track:rgba(255,255,255,.16);--field:rgba(255,255,255,.08);
+  --shadow-pop:0 12px 38px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.08) inset;
+  --shadow-knob:0 1px 3px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.1);
+}
+.desktop-app,.desktop-app button,.desktop-app input,.desktop-app select,.desktop-app textarea{font-family:inherit}
+.desktop-app{color:var(--text);font-size:12.5px}
+
+/* ---------- Cliques: toque suave ---------- */
+.desktop-app button,.desktop-app .tool-button,.desktop-app .menu-root>button,.desktop-app select{
+  transition:background-color .15s var(--ease),color .15s var(--ease),transform .15s var(--ease),box-shadow .15s var(--ease),border-color .15s var(--ease),opacity .15s var(--ease);
+  -webkit-tap-highlight-color:transparent}
+.desktop-app button:active:not(:disabled){transform:scale(.96);filter:brightness(.94)}
+.desktop-app .desktop-menu button:active:not(:disabled){transform:scale(.985)}
+.desktop-app button:focus-visible,.desktop-app input:focus-visible,.desktop-app select:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,122,255,.35)}
+.desktop-app button:disabled{opacity:.38}
+
+/* ---------- Ícones de traço fino ---------- */
+.desktop-app .tool-button svg,.desktop-app .desktop-menu svg,.desktop-app .menu-icon svg,.desktop-app .command-icon svg,.desktop-app .effects-flyout svg,.desktop-app .standard-commands svg,.desktop-app .corel-bar svg,.desktop-app .dock-close svg,.desktop-app .layers-footer svg,.desktop-app .object-row svg,.desktop-app .layer-row svg{stroke-width:1.4}
+
+/* ---------- Barra de título e menu ---------- */
+.desktop-titlebar{background:var(--glass);backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);border-bottom:1px solid var(--hair);height:36px}
+.desktop-titlebar .brand-icon{border-radius:7px;background:linear-gradient(160deg,#34a8ff,#007aff)}
+.desktop-titlebar .brand{font-weight:600}
+.desktop-menubar{background:var(--glass);backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);border-bottom:1px solid var(--hair);padding:2px 8px;gap:1px;min-height:30px}
+.menu-root>button{border-radius:var(--r-s)!important;padding:4px 10px!important;font-weight:500;color:var(--text)}
+.menu-root>button:hover{background:var(--track)!important}
+.menu-root>button[aria-expanded=true]{background:var(--blue)!important;color:var(--on-blue)}
+.desktop-menu{background:var(--glass)!important;border:1px solid var(--glass-border)!important;border-radius:var(--r-l)!important;box-shadow:var(--shadow-pop)!important;padding:5px!important;margin-top:4px;animation:apple-pop .16s var(--ease);transform-origin:top left}
+.desktop-menu button{border-radius:var(--r-s)!important;padding:5px 10px!important;gap:9px;color:var(--text);font-size:12.5px}
+.desktop-menu button:hover:not(:disabled),.desktop-menu button:focus-visible{background:var(--blue)!important;color:var(--on-blue)!important;box-shadow:none!important}
+.desktop-menu button:hover:not(:disabled) kbd,.desktop-menu button:focus-visible kbd,.desktop-menu button:hover:not(:disabled) svg,.desktop-menu button:focus-visible svg,.desktop-menu button:hover:not(:disabled) .menu-arrow,.desktop-menu button:focus-visible .menu-arrow{color:rgba(255,255,255,.85)!important}
+.desktop-menu button[aria-checked=true]{font-weight:600}
+.desktop-menu button[aria-checked=true] .menu-check,.desktop-menu button[aria-checked=true] .menu-icon{color:var(--blue)}
+.desktop-menu button[aria-checked=true]:hover,.desktop-menu button[aria-checked=true]:focus-visible{color:#fff}
+.desktop-menu button[aria-checked=true]:hover .menu-check,.desktop-menu button[aria-checked=true]:hover .menu-icon{color:#fff}
+.desktop-menu hr{border:0;border-top:1px solid var(--hair);margin:4px 8px}
+.desktop-menu kbd{color:var(--muted);font-size:11px;letter-spacing:.2px}
+.menu-arrow{color:var(--muted);margin-left:auto}
+.desktop-menu:not(.desktop-submenu){overflow-x:hidden}
+.desktop-menu.desktop-submenu{backdrop-filter:saturate(180%) blur(28px);-webkit-backdrop-filter:saturate(180%) blur(28px)}
+.desktop-menu button:disabled:hover{background:transparent!important;color:var(--text)!important}
+@keyframes apple-pop{from{opacity:0;transform:scale(.96) translateY(-3px)}to{opacity:1;transform:none}}
+
+/* ---------- Flyouts, menus de contexto, seletor de pincel ---------- */
+.effects-flyout,.context-menu,.blend-menu-list,.palette-menu,.snap-menu,.stroke-corners-menu,.pen-picker,.font-picker-list,.brush-picker{
+  background:var(--glass)!important;backdrop-filter:saturate(180%) blur(28px);-webkit-backdrop-filter:saturate(180%) blur(28px);
+  border:1px solid var(--glass-border)!important;border-radius:var(--r-l)!important;box-shadow:var(--shadow-pop)!important;color:var(--text);animation:apple-pop .16s var(--ease)}
+.effects-flyout{padding:5px!important}
+.effects-flyout button,.context-menu button,.blend-menu-list button,.palette-menu button{border-radius:var(--r-s)!important;border:0;background:transparent;color:var(--text);gap:9px}
+.effects-flyout button:hover,.context-menu button:hover:not(:disabled),.blend-menu-list button:hover,.palette-menu button:hover{background:var(--blue)!important;color:#fff!important}
+.effects-flyout button:hover svg,.effects-flyout button:hover kbd{color:#fff}
+.effects-flyout button.active,.effects-flyout button[aria-checked=true]{background:var(--accent-bg)!important;color:var(--blue)!important;font-weight:600}
+.effects-flyout button.active:hover,.effects-flyout button[aria-checked=true]:hover{background:var(--blue)!important;color:#fff!important}
+.effects-flyout hr,.context-menu hr{border:0;border-top:1px solid var(--hair);margin:4px 8px}
+.brush-picker{padding:12px!important;gap:6px}
+.brush-picker small{color:var(--muted)}
+.brush-picker-preview{background:var(--track);border-radius:var(--r-m)}
+
+/* ---------- Caixa de ferramentas ---------- */
+.desktop-app .toolbar{background:transparent}
+.desktop-app .tool-button{border-radius:var(--r-m)!important;border:0!important;color:var(--text);opacity:.82;background:transparent}
+.desktop-app .tool-button:hover:not(:disabled){background:var(--track);opacity:1}
+.desktop-app .tool-button.active,.desktop-app .tool-button[aria-pressed=true]{background:var(--accent-bg)!important;color:var(--blue)!important;opacity:1;box-shadow:inset 0 0 0 1px rgba(0,122,255,.35)}
+.desktop-app .tool-button.danger:hover:not(:disabled){background:rgba(255,59,48,.14);color:#ff3b30}
+.desktop-app .tool-flyout-arrow{color:var(--muted);transition:color .15s var(--ease)}
+.desktop-app .tool-separator{border-color:var(--hair);opacity:.9}
+.desktop-app .tool-bottom{border-color:var(--hair)}
+
+/* ---------- Painéis acoplados ---------- */
+.dock-layout{background:var(--surface)}
+.dock-panel{background:var(--surface)!important;border:1px solid var(--hair)!important;border-radius:var(--r-m);overflow:hidden}
+.dock-handle{background:transparent!important;border-bottom:1px solid var(--hair)!important;height:28px!important}
+.dock-grip{font-weight:600;font-size:11.5px;letter-spacing:.1px}
+.dock-close{border-radius:var(--r-s)!important}
+.dock-close:hover{background:var(--track)!important}
+.dock-resizer{background:transparent}
+.dock-resizer:hover{background:rgba(0,122,255,.25)}
+.dock-drop-preview{background:rgba(0,122,255,.18)!important;border:1.5px dashed var(--blue)!important;border-radius:var(--r-m)}
+.panel-title,.section-heading,.object-section-label,.settings-subtitle{color:var(--muted);font-weight:600;letter-spacing:.2px}
+.layer-row,.object-row{border-radius:var(--r-s);border-color:transparent}
+.layer-row:hover,.object-row:hover{background:var(--track)}
+.layer-row.selected,.object-row.selected,.layer-row.is-selected,.object-row.is-selected,.layer.selected{background:var(--accent-bg)!important;box-shadow:inset 0 0 0 1px rgba(0,122,255,.4)}
+.layer-thumb,.mask-thumb{border-radius:var(--r-s);border:1px solid var(--hair)}
+.docker-tabs{border-color:var(--hair)}
+
+/* ---------- Abas de documento, páginas, status ---------- */
+.document-tabs{background:var(--surface);border-bottom:1px solid var(--hair)}
+.document-tab,.page-tab{border-radius:var(--r-m) var(--r-m) 0 0;border:0!important;background:transparent;color:var(--muted);box-shadow:none!important;transition:background-color .15s var(--ease),color .15s var(--ease)}
+.document-tab:hover,.page-tab:hover{background:var(--track)}
+.document-tab.active,.page-tab.active,.document-tab[aria-selected=true],.page-tab[aria-selected=true],.document-tab.is-active{background:var(--subtle)!important;color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--blue)!important}
+.page-strip,.statusbar,.status-hint{border-color:var(--hair)!important;background:var(--glass);color:var(--muted)}
+.saved-toast{background:var(--glass)!important;backdrop-filter:blur(20px);border-radius:999px!important;box-shadow:var(--shadow-pop);border:1px solid var(--glass-border)}
+
+/* ---------- Barra de propriedades e comandos ---------- */
+.corel-bar,.properties,.standard-commands,.tool-options,.context-properties,.powerclip-bar,.clip-edit-bar{background:var(--surface);border-color:var(--hair)!important}
+.command-icon,.boolean-button,.trace-button{border-radius:var(--r-s)!important;border:0;background:transparent;color:var(--text)}
+.command-icon:hover:not(:disabled),.boolean-button:hover:not(:disabled),.trace-button:hover:not(:disabled){background:var(--track)}
+.command-icon.active,.command-icon[aria-pressed=true],.boolean-button.active,.boolean-button[aria-pressed=true],.text-toggle[aria-pressed=true],.text-toggle.active,.text-case[aria-pressed=true]{background:var(--accent-bg)!important;color:var(--blue)!important;box-shadow:inset 0 0 0 1px rgba(0,122,255,.35)}
+.command-divider,.action-divider,.footer-divider,.powerclip-sep{background:var(--hair)!important;border-color:var(--hair)!important}
+
+/* ---------- Botões gerais (fora de menus e da caixa de ferramentas) ---------- */
+.desktop-app dialog button:not(.dock-close):not(.primary):not(.tool-button),.desktop-app .workspace-settings button:not(.dock-close):not(.primary),.desktop-app .corel-bar button:not(.command-icon):not(.boolean-button):not(.trace-button):not(.tool-button):not(.text-toggle){
+  border-radius:var(--r-s);border:1px solid var(--border);background:var(--field);color:var(--text);padding:3px 11px;min-height:24px}
+.desktop-app dialog button:hover:not(:disabled):not(.primary),.desktop-app .corel-bar button:hover:not(:disabled):not(.command-icon):not(.boolean-button):not(.trace-button):not(.tool-button){background:var(--track)}
+.desktop-app button.primary,.desktop-app .primary{background:var(--blue)!important;color:#fff!important;border:0!important;border-radius:var(--r-s)!important;font-weight:600;padding:4px 16px;min-height:26px;box-shadow:0 1px 2px rgba(0,60,160,.3)}
+.desktop-app button.primary:hover:not(:disabled){background:#1a88ff!important}
+.desktop-app button.primary:active:not(:disabled){background:var(--blue-press)!important}
+.desktop-app button.link-button{border:0!important;background:transparent!important;color:var(--blue);padding:0}
+
+/* ---------- Segmented (iOS) ---------- */
+.segmented,.fill-tabs,.shape-tabs,.transform-tabs,.welcome-nav .tabs,.icon-group,.pen-group{background:var(--track);border-radius:var(--r-m)!important;padding:2px;gap:2px;border:0!important;display:inline-flex;align-items:center}
+.segmented button,.fill-tabs button,.shape-tabs button,.transform-tabs button{border:0!important;background:transparent!important;border-radius:7px!important;color:var(--text);padding:3px 10px;min-height:22px;box-shadow:none}
+.segmented button[aria-pressed=true],.segmented button.active,.segmented button[aria-checked=true],.fill-tabs button[aria-selected=true],.fill-tabs button.active,.shape-tabs button.active,.shape-tabs button[aria-selected=true],.transform-tabs button.active,.transform-tabs button[aria-selected=true],.transform-tabs button[aria-pressed=true]{background:var(--subtle)!important;box-shadow:0 1px 3px rgba(0,0,0,.18),0 0 0 .5px rgba(0,0,0,.05)!important;font-weight:600}
+.desktop-app.dark .segmented button[aria-pressed=true],.desktop-app.dark .segmented button.active,.desktop-app.dark .fill-tabs button.active,.desktop-app.dark .shape-tabs button.active,.desktop-app.dark .transform-tabs button.active{background:rgba(255,255,255,.2)!important}
+
+/* ---------- Campos ---------- */
+.desktop-app input[type=text],.desktop-app input[type=number],.desktop-app input[type=search],.desktop-app input:not([type]),.desktop-app select,.desktop-app textarea,.level-number,.number-field input,.unit-input input,.color-hex{
+  background:var(--field);color:var(--text);border:1px solid var(--border);border-radius:var(--r-s);padding:3px 7px;min-height:24px;box-shadow:inset 0 1px 1px rgba(0,0,0,.04)}
+.desktop-app input[type=text]:focus,.desktop-app input[type=number]:focus,.desktop-app input[type=search]:focus,.desktop-app input:not([type]):focus,.desktop-app select:focus,.desktop-app textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,122,255,.28)}
+.desktop-app select{padding-right:6px}
+
+/* ---------- Interruptor (checkbox) ---------- */
+.desktop-app input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex-shrink:0;width:30px;height:18px;border-radius:999px;background:var(--track);border:0;margin:0 6px 0 0;cursor:pointer;vertical-align:middle;transition:background-color .2s var(--ease)}
+.desktop-app input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:var(--shadow-knob);transition:transform .2s var(--ease)}
+.desktop-app input[type=checkbox]:checked{background:#34c759}
+.desktop-app input[type=checkbox]:checked::after{transform:translateX(12px)}
+.desktop-app input[type=checkbox]:active::after{width:17px}
+.desktop-app input[type=checkbox]:checked:active::after{transform:translateX(9px)}
+.desktop-app input[type=checkbox]:disabled{opacity:.4}
+.desktop-app input[type=radio]{accent-color:var(--blue)}
+.settings-check{display:inline-flex;align-items:center;gap:2px}
+
+/* ---------- Sliders ---------- */
+.desktop-app input[type=range]{-webkit-appearance:none;appearance:none;height:3px;border-radius:999px;background:var(--track);outline:none;border:0;padding:0;min-height:0;box-shadow:none}
+.desktop-app input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:999px;background:transparent}
+.desktop-app input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6.5px;border-radius:50%;background:#fff;border:0;box-shadow:var(--shadow-knob);transition:transform .15s var(--ease)}
+.desktop-app input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
+.desktop-app input[type=range]:focus-visible{box-shadow:none}
+.desktop-app input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--shadow-knob),0 0 0 3px rgba(0,122,255,.4)}
+.desktop-app .level-slider{background:linear-gradient(to right,var(--blue) 0,var(--blue) var(--fill,0%),var(--track) var(--fill,0%),var(--track) 100%)}
+.paint-picker .paint-picker-preview{width:100%;height:56px;margin-top:6px;border-radius:10px;background:var(--subtle);border:1px solid var(--hair)}
+.paint-brush-options .color-pair{display:inline-flex;align-items:center;gap:4px}
+.paint-brush-options .color-swatch{position:relative;width:22px;height:22px;border-radius:7px;overflow:hidden;border:1px solid var(--hair);box-shadow:var(--shadow-knob)}
+.paint-brush-options .color-swatch input{position:absolute;inset:-6px;width:36px;height:36px;border:0;padding:0;cursor:pointer;background:none}
+.paint-brush-options .color-swatch.back{width:18px;height:18px}
+.paint-brush-options select{height:24px;border-radius:8px}
+
+/* ---------- Diálogos e janelas flutuantes ---------- */
+dialog.workspace-settings,.blur-dialog,.paint-dialog,.text-tool-window,.transform-window,.export-dialog,.effects-dialog,.outline-dialog,.trace-dialog,.remove-bg-dialog,.recovery-dialog,.close-dialog,.social-dialog,.library-window,.floating-window,.character-panel,.shape-gallery,.small-dialog,.print-preview,.color-picker,.font-picker{
+  background:var(--glass)!important;backdrop-filter:saturate(180%) blur(30px);-webkit-backdrop-filter:saturate(180%) blur(30px);
+  color:var(--text);border:1px solid var(--glass-border)!important;border-radius:14px!important;box-shadow:var(--shadow-pop)!important}
+dialog.workspace-settings[open],.blur-dialog[open]{animation:apple-pop .2s var(--ease);transform-origin:center}
+dialog::backdrop{background:rgba(20,24,40,.28);backdrop-filter:blur(2px);animation:apple-fade .2s var(--ease)}
+@keyframes apple-fade{from{opacity:0}to{opacity:1}}
+.blur-header,.transform-header,.paint-dialog-title,.dialog-drag-handle{border-bottom:1px solid var(--hair);font-weight:600}
+.blur-header h2,.paint-dialog-title{font-size:13px;font-weight:600}
+.blur-group,.blur-choice,.fill-options{border:1px solid var(--hair)!important;border-radius:var(--r-m)!important}
+.blur-group legend,.blur-choice legend{color:var(--muted);font-size:11px;padding:0 5px}
+.blur-preview-box,.trace-preview,.bitmap-preview,.print-preview-sheet{background:var(--track);border-radius:var(--r-m);border:1px solid var(--hair)}
+.blur-shapes button[aria-checked=true],.blur-shapes button.active{background:var(--accent-bg)!important;color:var(--blue);box-shadow:inset 0 0 0 1.5px var(--blue)}
+.dialog-warning{background:rgba(255,159,10,.14)!important;color:var(--text);border:0!important;border-radius:var(--r-m);padding:7px 10px}
+.dialog-error,.form-error,.file-error{color:#ff3b30}
+.close-dialog button{min-height:28px}
+
+dialog .dock-close,.blur-header .dock-close{border:0!important;background:var(--track)!important;border-radius:50%!important;width:22px!important;height:22px!important;min-height:0!important;padding:0!important;color:var(--muted);display:grid;place-items:center}
+dialog .dock-close:hover,.blur-header .dock-close:hover{background:rgba(120,120,128,.3)!important;color:var(--text)}
+.desktop-app input[type=range]{background:rgba(120,120,128,.3)}
+.blur-slider{align-items:center}
+
+/* ---------- Paleta de cores e amostras ---------- */
+.swatch-small,.swatch-large,.paint-swatch,.document-swatch,.style-swatch{border-radius:4px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2);transition:transform .12s var(--ease)}
+.swatch-small:hover,.paint-swatch:hover{transform:scale(1.18);z-index:2}
+
+/* ---------- Boas-vindas ---------- */
+.welcome-tile,.welcome-template-grid>*,.welcome-row{border-radius:var(--r-l)!important}
+.welcome-tab{border-radius:var(--r-m)!important}
+.welcome-tab.active,.welcome-tab[aria-selected=true]{background:var(--accent-bg)!important;color:var(--blue)!important}
+
+/* ---------- Barras de rolagem finas ---------- */
+.desktop-app *{scrollbar-width:thin;scrollbar-color:rgba(120,120,128,.45) transparent}
+.desktop-app ::-webkit-scrollbar{width:9px;height:9px}
+.desktop-app ::-webkit-scrollbar-thumb{background:rgba(120,120,128,.4);border-radius:999px;border:2px solid transparent;background-clip:content-box}
+.desktop-app ::-webkit-scrollbar-thumb:hover{background:rgba(120,120,128,.65);background-clip:content-box}
+.desktop-app ::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- Movimento reduzido ---------- */
+@media (prefers-reduced-motion:reduce){
+  .desktop-app *,.desktop-app *::before,.desktop-app *::after,dialog,dialog::backdrop{animation:none!important;transition:none!important}
+  .desktop-app button:active:not(:disabled){transform:none}
+}

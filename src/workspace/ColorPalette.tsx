@@ -7,6 +7,7 @@ import {finishEditing} from '../state/useProjectFiles';
 import {hexToCmyk,paletteLibrary} from './palettes';
 import {solidFill} from '../document/paint';
 import {useMeshCommands} from '../components/useMeshTool';
+import {paintStore} from '../components/usePaintBrush';
 /** Clique: preenchimento; botão direito: contorno. Sem seleção, define as cores dos próximos objetos. */
 function usePaint(){
  const {document,selectedIds,dispatch,commitEdit,setFill,setOutline,setMessage,tool}=useEditor(),mesh=useMeshCommands();
@@ -14,6 +15,8 @@ function usePaint(){
   finishEditing();
   // Ferramenta Malha com nós escolhidos: a cor vai para os nós (CorelDRAW).
   if(tool==='mesh'&&!stroke&&mesh.paintNodes(color))return;
+  // Pincel: clicar numa amostra troca a cor do pincel (como a cor de frente do Photoshop); botão direito troca a cor de fundo.
+  if(tool==='brush'&&/^#[0-9a-f]{6}$/i.test(color)){paintStore.set(stroke?{background:color}:{color});setMessage(`${stroke?'Cor de fundo':'Cor do pincel'}: ${color.toUpperCase()}`);return;}
   if(!selectedIds.length){if(stroke)setOutline(color);else setFill(color);setMessage(`${stroke?'Contorno':'Preenchimento'} padrão para novos objetos: ${color==='none'?'nenhum':color.toUpperCase()}.`);return;}
   commitEdit();
   // Cor especial (ex.: CutContour): o nome vai junto e sai como cor especial no PDF/EPS para o RIP de corte.

@@ -1,8 +1,8 @@
-import type { Anchor, ColorStyle, EffectLink, DocumentPage, EnvelopeMapping, EnvelopeMode, FillGradient, Guideline, Layer, ObjectStyle, PathCommand, SymbolDef, VectorDocument, VectorObject } from './model.ts';
+import type { Anchor, ColorStyle, EffectLink, DocumentPage, EnvelopeMapping, EnvelopeMode, FillGradient, Guideline, Layer, ObjectStyle, PathCommand, SymbolDef, TextCase, VectorDocument, VectorObject } from './model.ts';
 import { patternPresets } from './patterns.ts';
 import { STYLE_KEYS } from './library.ts';
 import { decodePath } from '../geometry/nodeGeometry.ts';
-import { MAX_SIZE } from './model.ts';
+import { MAX_PAGE, MAX_SIZE } from './model.ts';
 import { FONT_FAMILY } from '../text/textLayout.ts';
 import { isDocumentUnit, type DocumentUnit } from './units.ts';
 import { isBlendMode } from './transparency.ts';
@@ -96,6 +96,7 @@ function parseObjects(list: unknown, ids: Set<string>): VectorObject[] {
       if (o.letterSpacing !== undefined) object.letterSpacing = number(o.letterSpacing, -100, 2000);
       if (o.fontWeight !== undefined) { const w = number(o.fontWeight, 1, 1000); if (!Number.isInteger(w)) throw new Error('Peso de fonte inválido.'); object.fontWeight = w; }
       for (const key of ['bold', 'italic', 'underline'] as const) if (o[key] !== undefined) { if (typeof o[key] !== 'boolean') throw new Error('Estilo de texto inválido.'); if (o[key]) object[key] = true; }
+      if (o.textCase !== undefined) { if (!['upper', 'lower', 'title', 'sentence'].includes(o.textCase as string)) throw new Error('Caixa do texto inválida.'); object.textCase = o.textCase as TextCase; }
       if (o.textAlign !== undefined) { if (o.textAlign !== 'center' && o.textAlign !== 'right') throw new Error('Alinhamento de texto inválido.'); object.textAlign = o.textAlign; }
       if (o.paragraph !== undefined) { if (typeof o.paragraph !== 'boolean') throw new Error('Texto de parágrafo inválido.'); if (o.paragraph) object.paragraph = true; }
       if (o.textPath !== undefined) {
@@ -357,7 +358,7 @@ export function parseProject(source: string): VectorDocument {
     symbols = data.symbols.map(value => { const s = record(value), list = parseObjects(s.objects, new Set()); if (!list.length || list.some(o => o.symbol)) throw new Error('Símbolo inválido.'); return { id: string(s.id, 128), name: string(s.name, 256), objects: list }; });
     if (new Set(symbols.map(s => s.id)).size !== symbols.length) throw new Error('Símbolos duplicados.');
   }
-  return { version: 1, ...(styles?{styles}:{}), ...(colorStyles?.length?{colorStyles}:{}), ...(symbols?{symbols}:{}), ...(data.unit?{unit:data.unit as DocumentUnit}:{}), ...(palette?{palette}:{}), ...(pages?{pages,page}:{}), ...(guides?{guides}:{}), ...(layers?{layers,activeLayer}:{}), id: string(data.id, 128), name: string(data.name, 256), artboard: { width: number(artboard.width, 1, 10000), height: number(artboard.height, 1, 10000) }, objects };
+  return { version: 1, ...(styles?{styles}:{}), ...(colorStyles?.length?{colorStyles}:{}), ...(symbols?{symbols}:{}), ...(data.unit?{unit:data.unit as DocumentUnit}:{}), ...(palette?{palette}:{}), ...(pages?{pages,page}:{}), ...(guides?{guides}:{}), ...(layers?{layers,activeLayer}:{}), id: string(data.id, 128), name: string(data.name, 256), artboard: { width: number(artboard.width, 1, MAX_PAGE), height: number(artboard.height, 1, MAX_PAGE) }, objects };
 }
 /**
  * Prévia gravada no começo do arquivo (`"thumbnail"`, JPEG/PNG em data URL): o Explorador do Windows mostra a miniatura

@@ -9,7 +9,7 @@ import { ShapeGallery } from '../workspace/ShapeGallery';
 import { SocialMediaDialog } from '../workspace/SocialMediaDialog';
 import { createObject, type Tool } from '../document/model';
 import { NodeToolIcon, LayerMaskIcon, DropShadowIcon, TransparencyIcon, SocialMediaIcon, TextToolIcon } from './ToolIcons';
-import { Stamp } from 'lucide-react';
+import { Stamp, Brush } from 'lucide-react';
 import { Crop, Slice, ScissorsLineDashed, Eraser, Frame, Rotate3d, Grid2x2, MoveHorizontal, DraftingCompass, Scaling, MessageSquareText, PaintBucket, Cable, CornerDownRight, Route, Lasso } from 'lucide-react';
 // Atalhos e agrupamento seguem a caixa de ferramentas do CorelDRAW (F5–F10, Y, A, D, Z, H).
 // `flyout`: ferramentas que dividem o mesmo botão (menu suspenso com triângulo, como no Corel).
@@ -51,6 +51,7 @@ export const toolItems = [
   { id: 'eyedropper', label: 'Conta-gotas de atributos', key: '', icon: Pipette, group: 6, flyout: 'eyedropper' },
   { id: 'mesh', label: 'Preenchimento de malha', key: 'M', icon: Grid2x2, group: 6, flyout: 'eyedropper' },
   { id: 'smartFill', label: 'Preenchimento inteligente', key: '', icon: PaintBucket, group: 6, flyout: 'eyedropper' },
+  { id: 'brush', label: 'Pincel', key: 'B', icon: Brush, group: 6, flyout: 'paint' },
   { id: 'maskBrush', label: 'Pincel de máscara', key: '', icon: LayerMaskIcon, group: 6, flyout: 'mask' },
   { id: 'cloneStamp', label: 'Carimbo (clonar bitmap)', key: 'S', icon: Stamp, group: 6, flyout: 'mask' },
   { id: 'dropShadow', label: 'Sombra', key: '', icon: DropShadowIcon, group: 6, flyout: 'effects', inEffects: true },

@@ -432,7 +432,7 @@ button:hover:not(:disabled)>.menu-icon,button:focus-visible>.menu-icon{color:var
 .level-number{width:46px}
 
 /* Pincel de máscara: o círculo do pincel substitui o cursor; amostras preto/branco na barra; miniaturas no painel. */
-.canvas-viewport.cursor-maskBrush,.canvas-viewport.cursor-maskBrush .vector-object{cursor:none}
+.canvas-viewport.cursor-maskBrush,.canvas-viewport.cursor-maskBrush .vector-object,.canvas-viewport.cursor-brush,.canvas-viewport.cursor-brush .vector-object{cursor:none}
 .brush-swatch{display:inline-block;width:11px;height:11px;border:1px solid #777;margin-right:4px;vertical-align:-1px}.brush-swatch.black{background:#000}.brush-swatch.white{background:#fff}
 
 /* Janela Objetos: linha do objeto com a miniatura da máscara (Photoshop). */
@@ -659,3 +659,78 @@ body.picking-source .canvas-viewport{cursor:copy}
 .canvas-viewport.cursor-text text{cursor:text}
 
 .pivot-handle{cursor:move}.pivot-handle:hover circle:nth-child(2){stroke:#1e7cf2}
+
+/* Painel Caractere (v0.27, como no Photoshop) */
+.character-panel{position:absolute;top:10px;right:14px;z-index:8;width:300px;padding:0 10px 10px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;box-shadow:var(--menu-shadow,0 8px 24px #0003);font-size:11.5px}
+.character-panel header{display:flex;align-items:center;gap:6px;height:30px;margin:0 -10px 8px;padding:0 6px 0 10px;border-bottom:1px solid var(--border);cursor:move;user-select:none}
+.character-panel header strong{flex:1;font-weight:600;font-size:12px}
+.character-panel header button{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--text);cursor:pointer}
+.character-panel header button:hover{background:var(--accent-bg)}
+.character-panel .text-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.character-panel .text-controls>*:first-child{flex:1 1 100%}
+.character-panel .text-controls .font-style{flex:1 1 auto}
+.character-panel .text-controls .command-divider{display:none}
+.character-color{display:flex;align-items:center;gap:8px;margin-top:8px}
+.character-color input{width:34px;height:22px;padding:0;border:1px solid var(--border);border-radius:4px;background:transparent;cursor:pointer}
+.character-color span{color:var(--muted);font-family:Consolas,monospace}
+.text-case-group{display:inline-flex;gap:2px}
+.text-toggle.text-case{width:auto;min-width:26px;padding:0 4px;font-weight:600;font-size:11px;font-family:'Segoe UI',sans-serif}
+.drop-overlay{position:fixed;inset:0;z-index:300;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 14%,transparent);border:3px dashed var(--accent);pointer-events:none}
+.drop-overlay>div{display:flex;flex-direction:column;gap:6px;align-items:center;max-width:520px;padding:20px 28px;border-radius:12px;background:var(--surface);color:var(--text);box-shadow:var(--menu-shadow,0 8px 24px #0003);text-align:center}
+.drop-overlay strong{font-size:16px}.drop-overlay span{font-size:12px;color:var(--muted)}
+
+/* v0.28 — Submenu (Efeitos › Desfoque), janela de desfoque e painel Camadas no estilo do Photoshop */
+.menu-sub{position:relative}
+.menu-sub>button{width:100%}
+.menu-arrow{margin-left:auto;padding-left:18px;color:var(--muted);font-size:14px;line-height:1}
+.desktop-menu.desktop-submenu{position:fixed;z-index:130;min-width:230px;max-height:80vh}
+.blur-dialog{width:640px;max-width:calc(100vw - 24px);padding:0}
+.blur-dialog form{display:flex;flex-direction:column}
+.blur-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 8px;border-bottom:1px solid var(--border)}
+.blur-header h2{margin:0;border:0;padding:0;font-size:15px}
+.blur-body{display:grid;grid-template-columns:280px 1fr;gap:16px;padding:14px 16px 16px}
+.blur-preview-box{display:grid;place-items:center;min-height:240px;max-height:360px;border:1px solid var(--border);border-radius:6px;background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0 0/14px 14px;overflow:hidden}
+.blur-preview{display:block;max-width:100%;max-height:358px}
+.blur-controls{display:flex;flex-direction:column;gap:10px;min-width:0;font-size:12px}
+.blur-buttons{display:flex;align-items:center;gap:8px}
+.blur-buttons button{min-width:84px}
+.blur-buttons .settings-check{margin:0 0 0 auto}
+.blur-slider{display:grid;grid-template-columns:auto 80px auto;align-items:center;gap:6px}
+.blur-slider input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+.workspace-settings .blur-slider input[type=number]{width:80px;height:26px}
+.blur-slider small{color:var(--muted)}
+.blur-select{display:flex;align-items:center;gap:8px}
+.blur-choice,.blur-group{border:1px solid var(--border);border-radius:6px;margin:0;padding:6px 10px 8px;display:flex;flex-direction:column;gap:6px}
+.blur-choice legend,.blur-group legend{font-size:11px;font-weight:600;padding:0 4px}
+.blur-choice label{display:flex;align-items:center;gap:6px}
+.blur-row{display:flex;gap:12px;align-items:flex-start}
+.blur-row>div:first-child{display:flex;flex-direction:column;gap:8px;flex:1}
+.blur-center{display:flex;flex-direction:column;gap:4px;align-items:center;font-size:11px;color:var(--muted)}
+.blur-center svg{width:120px;height:120px;border:1px solid var(--border);border-radius:4px;color:var(--text);cursor:crosshair}
+.blur-shapes{display:grid;grid-template-columns:repeat(5,40px);gap:4px}
+.workspace-settings .blur-shapes button{display:grid;place-items:center;width:40px;height:36px;padding:0;border:1px solid var(--border);border-radius:6px;background:var(--subtle);color:var(--text)}
+.workspace-settings .blur-shapes button.active{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
+@media(max-width:700px){.blur-body{grid-template-columns:1fr}}
+.layers-ps{display:flex;flex-direction:column}
+.layers-top{display:flex;align-items:center;gap:6px;padding:8px 8px 4px}
+.layers-top select{flex:1;min-width:0;height:24px}
+.layers-top label{display:flex;align-items:center;gap:4px;font-size:11px;white-space:nowrap}
+.layers-top input{width:46px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:3px;background:var(--subtle);color:var(--text)}
+.layers-locks{display:flex;align-items:center;gap:4px;padding:2px 8px 6px;border-bottom:1px solid var(--border);font-size:11px}
+.layers-locks>button{display:grid;place-items:center;width:24px;height:22px;padding:0;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--text)}
+.layers-locks>button[aria-pressed=true]{background:var(--accent-bg);border-color:var(--accent)}
+.layers-locks .layer-order{margin-left:auto}
+.layers-ps .layers-section{flex:1;min-height:140px;overflow:auto;padding:4px 4px}
+.layers-ps .object-row{display:flex;align-items:center;gap:4px;min-height:40px;padding:2px 4px;border-radius:4px;border-bottom:1px solid color-mix(in srgb,var(--border) 60%,transparent)}
+.layers-ps .object-row.is-clipped{padding-left:22px}
+.layer-thumb{display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;border:1px solid var(--border);border-radius:3px;background:repeating-conic-gradient(#e6e6e6 0 25%,#fff 0 50%) 0 0/8px 8px;overflow:hidden}
+.layer-thumb img{max-width:100%;max-height:100%;object-fit:contain}
+.layers-ps .object-name{flex:1;min-width:0;text-align:left}
+.layers-ps .object-name span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layers-ps .layer-name-input{flex:1;min-width:0;height:24px;font:inherit;font-size:11.5px}
+.layers-ps .layer-lock{display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;background:transparent;color:var(--muted)}
+.layers-footer{display:flex;justify-content:flex-end;gap:4px;padding:6px 8px;border-top:1px solid var(--border)}
+.layers-footer button{display:grid;place-items:center;width:28px;height:26px;padding:0;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--text)}
+.layers-footer button:hover:not(:disabled){background:var(--accent-bg);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+.document-levels{border-top:1px solid var(--border);padding:4px 8px 8px;font-size:11px}
+.document-levels summary{cursor:pointer;color:var(--muted);padding:4px 0}

@@ -5,7 +5,7 @@ import { finishEditing } from '../state/useProjectFiles';
 import { activeLayerId, addLayer, deleteLayer, layerList, moveLayer, moveToLayer, setActiveLayer, updateLayer, type LayerState } from '../document/layers';
 import { clipContents } from '../geometry/objectTransforms';
 
-/** Camadas no painel Objetos (CorelDRAW): a camada ativa recebe os novos objetos; olho, cadeado e impressora por camada. */
+/** Níveis do documento (as camadas do CorelDRAW), no fim do painel Camadas: a camada ativa recebe os novos objetos; olho, cadeado e impressora por camada. */
 export function LayersPanel() {
   const { document, dispatch, commitEdit, selectedIds, setMessage } = useEditor();
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -18,8 +18,8 @@ export function LayersPanel() {
     if (n && !window.confirm(`Excluir a camada "${name}" e os ${n} objeto(s) dela?`)) return;
     apply(deleteLayer(document, id), `Camada "${name}" excluída. Ctrl+Z desfaz.`);
   };
-  return <section className="layers-panel" aria-label="Camadas">
-    <div className="section-heading"><h3>Camadas</h3><span className="layer-order">
+  return <section className="layers-panel" aria-label="Níveis do documento">
+    <div className="section-heading"><h3>Níveis</h3><span className="layer-order">
       <button aria-label="Nova camada" title="Nova camada (acima da ativa)" onClick={() => apply(addLayer(document))}><Plus size={14} /></button>
       <button aria-label="Mover seleção para a camada ativa" title="Mover seleção para a camada ativa" disabled={!selectedIds.length} onClick={() => apply(moveToLayer(document, clipContents(document.objects, selectedIds), active), 'Seleção movida para a camada ativa.')}><CornerDownRight size={14} /></button>
     </span></div>

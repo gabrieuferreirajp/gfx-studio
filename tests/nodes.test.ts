@@ -125,7 +125,7 @@ test('zoom/pan preservam deslocamento de nó e limites de geometria são respeit
     const moved = moveNode(path, 0, { x: path.nodes[0].x + end.x - start.x, y: path.nodes[0].y + end.y - start.y });
     approx(moved.nodes[0], { x: 115, y: 80 });
   }
-  assert.equal(encodePath(moveNode(path, 0, { x: 30000, y: 100 })), null);
+  assert.equal(encodePath(moveNode(path, 0, { x: 900000, y: 100 })), null);
   const rectangle = createObject('rectangle', 0, 0, '#ffffff');
   const result = documentReducer({ ...createDocument(), objects: [rectangle] }, { type: 'path-edit', id: rectangle.id, geometry: encodePath(path)! });
   assert.equal(result.objects[0], rectangle);

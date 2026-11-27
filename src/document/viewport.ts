@@ -1,5 +1,7 @@
 export interface Viewport { x: number; y: number; zoom: number }
-export const clampZoom = (zoom: number) => Math.max(0.1, Math.min(32, zoom));
+/** Zoom de 0,1% a 100.000% (páginas de dezenas de metros e detalhes de décimos de milímetro). */
+export const MIN_ZOOM = 0.001, MAX_ZOOM = 1000;
+export const clampZoom = (zoom: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
 export function screenToDocument(view: Viewport, x: number, y: number) {
   return { x: (x - view.x) / view.zoom, y: (y - view.y) / view.zoom };
 }

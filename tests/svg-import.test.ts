@@ -72,8 +72,8 @@ test('recorte que corta vira PowerClip; recorte de página é ignorado', () => {
   assert.equal(content.clipParent, frame.id); assert.ok(Math.abs(boundsOf([frame]).x - 50) < 1e-9, 'quadro no espaço do elemento');
   assert.ok(worldCommands(frame).at(-1)!.type === 'Z'); valid(r.objects);
 });
-test('desenhos maiores que 20.000 px são reduzidos com aviso; SVG inválido é recusado', () => {
-  const r = importSvg('<svg xmlns="http://www.w3.org/2000/svg" width="40000" height="100"><rect x="0" y="0" width="40000" height="100"/></svg>');
+test('desenhos maiores que 800.000 px são reduzidos com aviso; SVG inválido é recusado', () => {
+  const r = importSvg('<svg xmlns="http://www.w3.org/2000/svg" width="1000000" height="100"><rect x="0" y="0" width="1000000" height="100"/></svg>');
   assert.match(r.warnings.join(), /reduzido/); valid(r.objects);
   assert.throws(() => importSvg('<html></html>'), /SVG/);
 });

@@ -1,3 +1,4 @@
+import { MAX_PAGE } from '../document/model';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { FilePlus2, FolderOpen, LayoutTemplate, Plus } from 'lucide-react';
@@ -45,7 +46,7 @@ function NewDocumentDialog({ close, preset }: { close: () => void; preset?: { na
   useEffect(() => { ref.current?.showModal(); }, []);
   const preset_ = pageSizes.find(([, w, h]) => (Math.abs(w - size.width) < 0.6 && Math.abs(h - size.height) < 0.6) || (Math.abs(h - size.width) < 0.6 && Math.abs(w - size.height) < 0.6))?.[0] ?? '';
   const landscape = size.width > size.height;
-  const field = (key: 'width' | 'height', label: string) => <label className="settings-row">{label}<input type="number" min={toUnit(1, unit)} step="any" value={Number(toUnit(size[key], unit).toPrecision(6))} onChange={e => { const v = fromUnit(Number(e.target.value), unit); if (Number.isFinite(v) && v >= 1 && v <= 10000) setSize(s => ({ ...s, [key]: v })); }} /><span>{unitDefinitions[unit].short}</span></label>;
+  const field = (key: 'width' | 'height', label: string) => <label className="settings-row">{label}<input type="number" min={toUnit(1, unit)} step="any" value={Number(toUnit(size[key], unit).toPrecision(6))} onChange={e => { const v = fromUnit(Number(e.target.value), unit); if (Number.isFinite(v) && v >= 1 && v <= MAX_PAGE) setSize(s => ({ ...s, [key]: v })); }} /><span>{unitDefinitions[unit].short}</span></label>;
   return <dialog ref={ref} className="workspace-settings paint-dialog small-dialog" aria-label="Criar novo documento" style={move.style} onCancel={e => { e.preventDefault(); close(); }} onKeyDown={e => e.stopPropagation()}>
     <form method="dialog" onSubmit={e => { e.preventDefault(); openTab({ ...createDocument(), name: name.trim() || 'Sem título', unit, artboard: { width: Math.round(size.width * 100) / 100, height: Math.round(size.height * 100) / 100 } }, null); welcome.set(false); close(); }}>
       <header {...move.handle}><h2>Criar novo documento</h2></header>

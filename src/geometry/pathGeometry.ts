@@ -1,9 +1,10 @@
+import { MAX_SIZE } from '../document/model.ts';
 import type { PathCommand, VectorObject } from '../document/model.ts';
 
 export interface Point { x: number; y: number }
 export interface PenNode extends Point { incoming?: Point; outgoing?: Point }
 // A área de trabalho ultrapassa a página; caminhos ficam dentro de ±10.000 px (largura máxima de 20.000 px).
-export const boundedPoint = (p: Point): Point => ({ x: Math.max(-10000, Math.min(10000, p.x)), y: Math.max(-10000, Math.min(10000, p.y)) });
+export const boundedPoint = (p: Point): Point => ({ x: Math.max(-MAX_SIZE, Math.min(MAX_SIZE, p.x)), y: Math.max(-MAX_SIZE, Math.min(MAX_SIZE, p.y)) });
 export function dragHandle(node: PenNode, pointer: Point): PenNode {
   return { x: node.x, y: node.y, outgoing: boundedPoint(pointer), incoming: boundedPoint({ x: 2 * node.x - pointer.x, y: 2 * node.y - pointer.y }) };
 }

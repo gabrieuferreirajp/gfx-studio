@@ -252,10 +252,10 @@ export function dxfToSvg(source: string): { svg: string; warnings: string[] } {
   draw(model, ID, '#000000', 0.25, [], 0);
   if (!items.length) throw new Error('O DXF não tem entidades desenháveis no espaço do modelo.');
   if (lineTypes.size) warnings.add('Tipos de linha tracejados foram importados como linhas contínuas.');
-  // Escala real (unidade do desenho → px); desenhos maiores que 2,6 m são reduzidos para caber na página máxima.
-  const pxPerUnit = mmPerUnit * 96 / 25.4, width = (box.maxX - box.minX) * pxPerUnit, height = (box.maxY - box.minY) * pxPerUnit, limit = 9000;
+  // Escala real (unidade do desenho → px); desenhos maiores que 90 m são reduzidos para caber na página máxima.
+  const pxPerUnit = mmPerUnit * 96 / 25.4, width = (box.maxX - box.minX) * pxPerUnit, height = (box.maxY - box.minY) * pxPerUnit, limit = 340000;
   const fit = Math.min(1, limit / Math.max(width, height, 1e-9)), s = pxPerUnit * fit;
-  if (fit < 1) warnings.add(`Desenho reduzido para ${Math.round(fit * 10000) / 100}% para caber na página (escala real maior que o limite de 2,4 m).`);
+  if (fit < 1) warnings.add(`Desenho reduzido para ${Math.round(fit * 10000) / 100}% para caber na página (escala real maior que o limite de 90 m).`);
   const X = (x: number) => +((x - box.minX) * s).toFixed(4), Y = (y: number) => +((box.maxY - y) * s).toFixed(4);
   const coord = (d: string) => d.replace(/([MLC])([^MLCZ]+)/g, (_, cmd: string, nums: string) => cmd + nums.trim().split(/\s+/).map(Number).map((v, k) => k % 2 ? Y(v) : X(v)).join(' '));
   const svgItem = (item: Item) => 'd' in item

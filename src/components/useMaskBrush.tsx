@@ -8,6 +8,8 @@ import { createMask, invertMask, loadImage, maskPixel, maskScale } from '../bitm
 import { finishEditing } from '../state/useProjectFiles';
 import { LevelSlider } from './LevelSlider';
 import { brushFalloff } from '../bitmap/brushFalloff';
+import { addReference, applyAffinity, sampleColor } from '../bitmap/smartBrush';
+import { localBox } from '../geometry/objectTransforms';
 
 /**
  * Pincel de máscara (Photoshop): pinta a máscara de camada do objeto selecionado. Preto oculta, branco revela.
@@ -17,8 +19,8 @@ import { brushFalloff } from '../bitmap/brushFalloff';
  * Para ficar suave: carimbo pré-desenhado, pontos intermediários do mouse (coalescidos), traço alisado por curvas e
  * visualização trocada direto no SVG (sem redesenhar o documento); o PNG final é gerado só ao soltar.
  */
-export interface BrushOptions { size: number; hardness: number; opacity: number; color: 'black' | 'white' }
-let options: BrushOptions = { size: 30, hardness: 50, opacity: 100, color: 'black' };
+export interface BrushOptions { size: number; hardness: number; opacity: number; color: 'black' | 'white'; smart: boolean; tolerance: number }
+let options: BrushOptions = { size: 30, hardness: 50, opacity: 100, color: 'black', smart: true, tolerance: 30 };
 const listeners = new Set<() => void>();
 export const brushStore = {
   get: () => options,
@@ -49,6 +51,17 @@ async function maskCanvas(id: string, mask: LayerMask): Promise<HTMLCanvasElemen
   canvas.getContext('2d')!.drawImage(image, 0, 0);
   cache.set(id, { src: mask.src, canvas }); return canvas;
 }
+/** Foto do objeto na resolução da máscara (só a última fica guardada), para o pincel inteligente comparar cores. */
+let colorCache: { key: string; data: Uint8ClampedArray } | null = null;
+async function imageColors(o: VectorObject, mask: LayerMask, w: number, h: number): Promise<Uint8ClampedArray> {
+  const key = `${o.id}|${o.src?.length}|${o.src?.slice(-24)}|${w}x${h}|${mask.x},${mask.y},${mask.width},${mask.height}`;
+  if (colorCache?.key === key) return colorCache.data;
+  const image = await loadImage(o.src!), canvas = document.createElement('canvas'), b = localBox(o);
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(image, (b.x - mask.x) / mask.width * w, (b.y - mask.y) / mask.height * h, b.width / mask.width * w, b.height / mask.height * h);
+  colorCache = { key, data: ctx.getImageData(0, 0, w, h).data }; return colorCache.data;
+}
 /** Carimbo do pincel (círculo com borda suave), desenhado uma vez por tamanho/dureza/cor. */
 let stampCache: { key: string; canvas: HTMLCanvasElement } | null = null;
 function stamp(r: number, hardness: number, color: string) {
@@ -65,6 +78,7 @@ const rgb = (o: BrushOptions) => o.color === 'black' ? '0,0,0' : '255,255,255';
 
 type Stroke = {
   pointerId: number; id: string; mask: LayerMask; object: VectorObject; base: HTMLCanvasElement | null; layer: HTMLCanvasElement | null; out: HTMLCanvasElement | null;
+  colors: Uint8ClampedArray | null; refs: number[][]; bbox: { x0: number; y0: number; x1: number; y1: number } | null; smartLayer: HTMLCanvasElement | null;
   queue: Point[]; raw: Point | null; mid: Point | null; remain: number; frame: number | null; encoding: boolean; dirty: boolean; url: string | null;
 };
 export function useMaskBrush() {
@@ -102,6 +116,10 @@ export function useMaskBrush() {
   }
   /** Traço alisado: curva quadrática entre os pontos médios (como o alisamento do Photoshop). */
   function addPoint(s: Stroke, p: Point) {
+    const o0 = brushStore.get(), r0 = radius(s);
+    if (o0.smart && s.colors) { const c = sampleColor(s.colors, s.base!.width, s.base!.height, p.x, p.y, Math.max(1, r0 * 0.3)); if (c) addReference(s.refs, c, o0.tolerance); }
+    const pad = Math.ceil(r0) + 3, bw = s.base!.width, bh = s.base!.height, b = s.bbox ?? { x0: bw, y0: bh, x1: 0, y1: 0 };
+    s.bbox = { x0: Math.max(0, Math.min(b.x0, Math.floor(p.x) - pad)), y0: Math.max(0, Math.min(b.y0, Math.floor(p.y) - pad)), x1: Math.min(bw, Math.max(b.x1, Math.ceil(p.x) + pad)), y1: Math.min(bh, Math.max(b.y1, Math.ceil(p.y) + pad)) };
     if (!s.raw) {
       const o = brushStore.get(), r = radius(s), image = stamp(r, o.hardness, rgb(o));
       s.layer!.getContext('2d')!.drawImage(image, p.x - image.width / 2, p.y - image.height / 2);
@@ -115,10 +133,21 @@ export function useMaskBrush() {
     along(s, pts);
     s.raw = p; s.mid = mid;
   }
+  /** Pincel inteligente: a pincelada multiplicada pela semelhança de cor com a foto (só na área já pintada). */
+  function strokeLayer(s: Stroke): HTMLCanvasElement {
+    const o = brushStore.get(), b = s.bbox;
+    if (!o.smart || !s.colors || !b || !s.refs.length) return s.layer!;
+    const w = b.x1 - b.x0, h = b.y1 - b.y0; if (w <= 0 || h <= 0) return s.layer!;
+    const W = s.layer!.width, H = s.layer!.height, img = s.layer!.getContext('2d')!.getImageData(b.x0, b.y0, w, h);
+    applyAffinity(img.data, w, h, b.x0, b.y0, s.colors, W, s.refs, o.tolerance);
+    if (!s.smartLayer) { s.smartLayer = window.document.createElement('canvas'); s.smartLayer.width = W; s.smartLayer.height = H; }
+    const t = s.smartLayer.getContext('2d')!; t.clearRect(0, 0, W, H); t.putImageData(img, b.x0, b.y0);
+    return s.smartLayer;
+  }
   function compose(s: Stroke) {
     if (!s.out) { s.out = window.document.createElement('canvas'); s.out.width = s.base!.width; s.out.height = s.base!.height; }
     const ctx = s.out.getContext('2d')!; ctx.globalAlpha = 1; ctx.clearRect(0, 0, s.out.width, s.out.height); ctx.drawImage(s.base!, 0, 0);
-    ctx.globalAlpha = brushStore.get().opacity / 100; ctx.drawImage(s.layer!, 0, 0); ctx.globalAlpha = 1;
+    ctx.globalAlpha = brushStore.get().opacity / 100; ctx.drawImage(strokeLayer(s), 0, 0); ctx.globalAlpha = 1;
     return s.out;
   }
   /** Visualização durante a pincelada: codifica em segundo plano e troca a imagem da máscara direto no SVG. */
@@ -169,11 +198,13 @@ export function useMaskBrush() {
       dispatch({ type: 'set-objects', objects: document.objects.map(o => o.id === updated.id ? updated : o) });
       latestObjects.current = latestObjects.current.map(o => o.id === updated.id ? updated : o);
     }
-    const s: Stroke = { pointerId, id: object.id, mask: object.mask!, object, base: null, layer: null, out: null, queue: [p], raw: null, mid: null, remain: 0, frame: null, encoding: false, dirty: false, url: null };
+    const s: Stroke = { pointerId, id: object.id, mask: object.mask!, object, base: null, layer: null, out: null, colors: null, refs: [], bbox: null, smartLayer: null, queue: [p], raw: null, mid: null, remain: 0, frame: null, encoding: false, dirty: false, url: null };
     stroke.current = s;
-    void maskCanvas(object.id, object.mask!).then(base => {
+    const smartObject = object.type === 'image' && object.src && brushStore.get().smart ? object : null;
+    void maskCanvas(object.id, object.mask!).then(async base => {
+      if (smartObject) { try { s.colors = await imageColors(smartObject, s.mask, base.width, base.height); } catch { s.colors = null; } }
       if (stroke.current !== s) return;
-      s.base = base; s.layer = window.document.createElement('canvas'); s.layer.width = base.width; s.layer.height = base.height;
+      s.base = base; s.layer = window.document.createElement('canvas'); s.layer.width = base.width; s.layer.height = base.height; s.layer.getContext('2d', { willReadFrequently: true });
       const queued = s.queue; s.queue = [];
       paint(s, queued);
     }).catch(() => { setMessage('Não foi possível ler a máscara deste objeto.'); stroke.current = null; commitEdit(); });
@@ -284,10 +315,12 @@ export function MaskBrushControls() {
   const target = document.objects.find(x => selectedIds.length === 1 && x.id === selectedIds[0]);
   return <span className="tool-options mask-brush-options">
     <span className="segmented" role="group" aria-label="Cor do pincel">
-      <button type="button" aria-pressed={o.color === 'black'} title="Preto: oculta (D)" onClick={() => brushStore.set({ color: 'black' })}><span className="brush-swatch black" />Ocultar</button>
-      <button type="button" aria-pressed={o.color === 'white'} title="Branco: revela" onClick={() => brushStore.set({ color: 'white' })}><span className="brush-swatch white" />Revelar</button>
+      <button type="button" aria-pressed={o.color === 'black'} title="Apagar: oculta (preto, tecla D)" onClick={() => brushStore.set({ color: 'black' })}><span className="brush-swatch black" />Apagar</button>
+      <button type="button" aria-pressed={o.color === 'white'} title="Manter: revela (branco)" onClick={() => brushStore.set({ color: 'white' })}><span className="brush-swatch white" />Manter</button>
     </span>
     <button type="button" className="command-icon" title="Trocar preto/branco (X)" aria-label="Trocar preto e branco (X)" onClick={() => brushStore.set({ color: o.color === 'black' ? 'white' : 'black' })}><ArrowLeftRight size={15} /></button>
+    <label className="settings-check" title="Inteligente: a pincelada só vale onde a foto tem cor parecida com a do centro do pincel. Comece sobre o que quer manter ou apagar e passe por cima da borda sem medo. Só para imagens (bitmaps)."><input type="checkbox" checked={o.smart} onChange={e => brushStore.set({ smart: e.target.checked })} />Inteligente</label>
+    {o.smart && <label title="Quanto a cor pode variar em relação ao centro do pincel. Baixo: só cores bem parecidas. Alto: aceita mais variação.">Tolerância<LevelSlider aria-label="Tolerância do pincel inteligente" min={5} max={100} value={o.tolerance} onChange={e => brushStore.set({ tolerance: Number(e.target.value) })} /><span>{o.tolerance}</span></label>}
     <button type="button" className="brush-picker-button" aria-label={`Seletor de pincel: tamanho ${Math.round(o.size)} px, dureza ${o.hardness}%`} title="Seletor de pincel (tamanho e dureza) · no desenho: botão direito, ou Alt + arrastar com o botão direito" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); brushPicker.open(r.left, r.bottom + 4); }}>
       <span className="brush-picker-dot" style={{ background: `radial-gradient(circle, #000 ${Math.min(99, o.hardness)}%, transparent 100%)` }} /><span>{Math.round(o.size)}</span><ChevronDown size={12} />
     </button>

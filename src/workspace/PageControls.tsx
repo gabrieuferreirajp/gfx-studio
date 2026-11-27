@@ -1,3 +1,4 @@
+import { MAX_PAGE } from '../document/model';
 import { RectangleHorizontal, RectangleVertical } from 'lucide-react';
 import { useEditor } from '../state/EditorContext';
 import { finishEditing } from '../state/useProjectFiles';
@@ -21,7 +22,7 @@ export function PageControls() {
   const preset = pageSizes.find(([, w, h]) => (close(w, width) && close(h, height)) || (close(h, width) && close(w, height)))?.[0] ?? '';
   const resize = (w: number, h: number) => { finishEditing(); commitEdit(); dispatch({ type: 'set-document', artboard: { width: Math.round(w * 100) / 100, height: Math.round(h * 100) / 100 } }); commitEdit(); };
   const orient = (wide: boolean) => { if (wide !== landscape && width !== height) resize(height, width); };
-  const field = (label: string, value: number, apply: (v: number) => void) => <label className="number-field page-size-field" title={`${label} da página`}><span>{label[0]}</span><input type="number" aria-label={`${label} da página`} step={unitStep(unit)} min={0.01} value={Number(toUnit(value, unit).toPrecision(6))} onChange={e => { const v = fromUnit(Number(e.target.value), unit); if (Number.isFinite(v) && v >= 1 && v <= 10000) apply(v); }} /><span>{unitDefinitions[unit].short}</span></label>;
+  const field = (label: string, value: number, apply: (v: number) => void) => <label className="number-field page-size-field" title={`${label} da página`}><span>{label[0]}</span><input type="number" aria-label={`${label} da página`} step={unitStep(unit)} min={0.01} value={Number(toUnit(value, unit).toPrecision(6))} onChange={e => { const v = fromUnit(Number(e.target.value), unit); if (Number.isFinite(v) && v >= 1 && v <= MAX_PAGE) apply(v); }} /><span>{unitDefinitions[unit].short}</span></label>;
   return <span className="page-controls">
     <select aria-label="Tamanho da página" title="Tamanho da página" value={preset} onChange={e => { const size = pageSizes.find(([name]) => name === e.target.value); if (size) resize(landscape ? size[2] : size[1], landscape ? size[1] : size[2]); }}>
       {!preset && <option value="">Personalizado</option>}

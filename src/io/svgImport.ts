@@ -1,5 +1,5 @@
 import type { PathCommand, VectorObject } from '../document/model.ts';
-import { MAX_SIZE } from '../document/model.ts';
+import { MAX_PAGE, MAX_SIZE } from '../document/model.ts';
 import { elements, localName, parseXml, type XmlElement } from './xml.ts';
 import { applyMatrix, boundsOf, identity, multiply, transformPoint, type Matrix } from '../geometry/objectTransforms.ts';
 import { mapCommands } from '../geometry/pathGeometry.ts';
@@ -390,7 +390,7 @@ export function importSvg(source: string, options: SvgImportOptions = {}): SvgIm
     // O grupo que envolve o desenho inteiro (comum em PDF) não ajuda a editar: é removido.
     while (list.length > 1 && list.every(o => o.groupPath?.length && o.groupPath[0] === list[0].groupPath?.[0])) list = list.map(o => { const next: VectorObject = { ...o, groupPath: o.groupPath!.slice(1) }; if (!next.groupPath!.length) delete next.groupPath; return next; });
     if (list.length > 10000) throw new Error(`O arquivo tem ${list.length} objetos; o limite é 10.000.`);
-    const clamp = (v: number) => Math.round(Math.max(1, Math.min(10000, v * factor)) * 10) / 10, artboard = { width: clamp(width), height: clamp(height) };
+    const clamp = (v: number) => Math.round(Math.max(1, Math.min(MAX_PAGE, v * factor)) * 10) / 10, artboard = { width: clamp(width), height: clamp(height) };
     // Desenho totalmente fora da página (comum em CDR recentes): centraliza na página.
     if (list.length) {
       const b = boundsOf(list.filter(o => !o.clipParent));

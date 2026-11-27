@@ -1,5 +1,5 @@
 // Ponte mínima e segura entre o editor e o Windows.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 /** Respostas { ok, value | error } do processo principal viram valor ou erro. */
 const check = result => { if (!result?.ok) throw new Error(result?.error ?? 'Falha no backup.'); return result.value; };
 contextBridge.exposeInMainWorld('vectorStudioDesktop', {
@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('vectorStudioDesktop', {
   pdfPageCount: bytes => ipcRenderer.invoke('vs:pdf-page-count', { bytes }),
   openDialog: () => ipcRenderer.invoke('vs:open-dialog'),
   openPath: path => ipcRenderer.invoke('vs:open-path', { path }),
+  // Arrastar do Explorador: caminho do arquivo solto na janela (vazio se não vier do disco).
+  pathForFile: file => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   fileInfo: paths => ipcRenderer.invoke('vs:file-info', { paths }),
   saveProject: (content, path, name, saveAs, backup) => ipcRenderer.invoke('vs:save-project', { content, path, name, saveAs, backup }),
   backup: {

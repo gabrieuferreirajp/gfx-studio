@@ -1,4 +1,4 @@
-import type { VectorObject } from '../document/model.ts';
+import type { TextCase, VectorObject } from '../document/model.ts';
 import { placeGlyphs, pointAt, polylineOf, reversePolyline } from './textPath.ts';
 
 export type TextAlign = 'left' | 'center' | 'right';
@@ -13,7 +13,21 @@ export const FONT_FAMILY = /^[\p{L}\p{N} _\-.,'&]{1,100}$/u;
 export const isStyledText = (o: VectorObject) => o.type === 'text' && o.fontSize !== undefined;
 export const fontPx = (o: VectorObject) => (o.fontSize ?? defaultTextStyle.fontSize) * PT;
 export const lineHeight = (o: VectorObject) => fontPx(o) * (o.lineSpacing ?? 1.2);
-export const textLines = (o: VectorObject) => (o.text ?? '').split('\n');
+/**
+ * Caixa das letras aplicada na hora de desenhar, medir, exportar e converter em curvas:
+ * CAIXA ALTA, caixa baixa, Iniciais Maiúsculas (cada palavra) e Primeira letra da frase.
+ */
+export function applyTextCase(text: string, mode?: TextCase): string {
+  if (!mode) return text;
+  if (mode === 'upper') return text.toLocaleUpperCase('pt-BR');
+  if (mode === 'lower') return text.toLocaleLowerCase('pt-BR');
+  const lower = text.toLocaleLowerCase('pt-BR');
+  if (mode === 'title') return lower.replace(/\p{L}[\p{L}\p{M}\p{N}'’-]*/gu, word => { const [first, ...rest] = [...word]; return first.toLocaleUpperCase('pt-BR') + rest.join(''); });
+  // Frase: a primeira letra do texto e a que vem depois de . ! ? (ou de uma linha nova) ficam maiúsculas.
+  return lower.replace(/(^|[.!?]\s+|\n\s*)(\p{L})/gu, (_, before: string, letter: string) => before + letter.toLocaleUpperCase('pt-BR'));
+}
+export const displayText = (o: VectorObject) => applyTextCase(o.text ?? '', o.textCase);
+export const textLines = (o: VectorObject) => displayText(o).split('\n');
 export const styleOf = (o: VectorObject): TextStyle => ({ fontFamily: o.fontFamily ?? defaultTextStyle.fontFamily, fontSize: o.fontSize ?? Math.round((36 * o.height / 48) / PT * 10) / 10, bold: !!o.bold, italic: !!o.italic, underline: !!o.underline, textAlign: o.textAlign ?? 'left', ...(o.fontWeight !== undefined ? { fontWeight: o.fontWeight } : {}) });
 /** Peso usado para desenhar e medir: o numérico (CorelDRAW) ou 700/400 pelo negrito. */
 export const textWeight = (o: VectorObject) => o.fontWeight ?? (o.bold ? 700 : 400);
@@ -59,7 +73,7 @@ export interface LineBox { line: string; width: number; x: number; baseline: num
 export function pathTextStart(o: VectorObject, measure: Measure) {
   const tp = o.textPath!, font = cssFont(o), ls = letterSpacingPx(o, measure);
   let path = polylineOf(tp.commands); if (tp.flip) path = reversePolyline(path);
-  const advances = [...(o.text ?? '').replace(/\r?\n/g, ' ')].map(char => ({ char, width: measure(char, font) + ls }));
+  const advances = [...displayText(o).replace(/\r?\n/g, ' ')].map(char => ({ char, width: measure(char, font) + ls }));
   const total = advances.reduce((sum, a) => sum + a.width, 0);
   const start = o.textAlign === 'center' ? (path.total - total) / 2 + tp.offset : o.textAlign === 'right' ? path.total - total - tp.offset : tp.offset;
   return { path, advances, start };
@@ -90,11 +104,17 @@ function pathBounds(o: VectorObject, measure: Measure) {
 }
 export function measureText(o: VectorObject, measure: Measure) {
   const font = cssFont(o), lines = layoutLines(o, measure);
-  return { width: Math.max(1, ...lines.map(line => spaced(o, line, measure, font))), height: Math.max(1, fontPx(o) * 1.2 + (lines.length - 1) * lineHeight(o)) };
+  // Linhas vazias no fim (comuns em textos vindos do CorelDRAW) não aumentam a caixa: a seleção e o alinhamento
+  // usam só o que aparece.
+  let count = lines.length; while (count > 1 && !lines[count - 1].trim()) count--;
+  return { width: Math.max(1, ...lines.map(line => spaced(o, line, measure, font))), height: Math.max(1, fontPx(o) * 1.2 + (count - 1) * lineHeight(o)) };
 }
 /** Aplica texto/estilo e recalcula a caixa, mantendo fixa a âncora do alinhamento (esquerda, centro ou direita). */
-export function updateText(o: VectorObject, patch: Partial<TextStyle> & { text?: string; letterSpacing?: number; lineSpacing?: number }, measure: Measure): VectorObject {
-  const next: VectorObject = { ...o, ...styleOf(o), ...patch };
+export function updateText(o: VectorObject, patch: Partial<TextStyle> & { text?: string; letterSpacing?: number; lineSpacing?: number; textCase?: TextCase | null }, measure: Measure): VectorObject {
+  const { textCase, ...rest } = patch;
+  const next: VectorObject = { ...o, ...styleOf(o), ...rest };
+  // Caixa: null (ou "Original") volta ao texto como foi digitado.
+  if (textCase === null) delete next.textCase; else if (textCase) next.textCase = textCase;
   if (!next.letterSpacing) delete next.letterSpacing;
   if (next.lineSpacing !== undefined && Math.abs(next.lineSpacing - 1.2) < 1e-9) delete next.lineSpacing;
   // Ligar/desligar o negrito pelo botão substitui o peso numérico importado.

@@ -12,7 +12,7 @@ import type { VectorObject } from '../document/model';
 export type BitmapCommand = BitmapEffect | 'convert' | 'resample';
 export const openBitmap = (command: BitmapCommand) => window.dispatchEvent(new CustomEvent('vectorstudio:bitmap', { detail: command }));
 const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('Não foi possível ler o bitmap.')); i.src = src; });
-async function pixelsOf(src: string, maxSide = Infinity): Promise<Pixels> {
+export async function pixelsOf(src: string, maxSide = Infinity): Promise<Pixels> {
   const image = await loadImage(src), k = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
   const canvas = window.document.createElement('canvas'); canvas.width = Math.max(1, Math.round(image.naturalWidth * k)); canvas.height = Math.max(1, Math.round(image.naturalHeight * k));
   const context = canvas.getContext('2d', { willReadFrequently: true })!; context.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -20,7 +20,7 @@ async function pixelsOf(src: string, maxSide = Infinity): Promise<Pixels> {
   return { data: data.data, width: canvas.width, height: canvas.height };
 }
 /** Codifica os pixels mantendo o formato (JPEG continua JPEG; o resto vira PNG), dentro do limite do projeto. */
-function encode(p: Pixels, jpeg: boolean): string {
+export function encode(p: Pixels, jpeg: boolean): string {
   const canvas = window.document.createElement('canvas'); canvas.width = p.width; canvas.height = p.height;
   canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(p.data), p.width, p.height), 0, 0);
   let src = canvas.toDataURL(jpeg ? 'image/jpeg' : 'image/png', 0.92);
