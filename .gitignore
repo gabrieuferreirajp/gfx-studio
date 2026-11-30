@@ -14,3 +14,7 @@ vendor/
 .DS_Store
 Thumbs.db
 *.log
+
+# Cópias duplicadas de download e arquivos temporários
+*\ (*).*
+*.tmp.ts
