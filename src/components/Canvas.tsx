@@ -46,16 +46,7 @@ import { objectInside } from '../geometry/hitTest';
 import { maskActive, maskSvg } from '../bitmap/layerMask';
 import { useJoinedAdd } from './useJoinedAdd';
 import { ParagraphFrames, useTextFrame } from './useTextFrame';
-const imageCache = new Map<string, Promise<CanvasRenderingContext2D | null>>();
-/** Cor do pixel do bitmap sob o ponto do documento (null se transparente). */
-async function imagePixel(o: VectorObject, p: Point): Promise<string | null> {
-  if (!imageCache.has(o.src!)) imageCache.set(o.src!, new Promise(resolve => { const image = new Image(); image.onload = () => { const canvas = window.document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight; const context = canvas.getContext('2d', { willReadFrequently: true }); context?.drawImage(image, 0, 0); resolve(context); }; image.onerror = () => resolve(null); image.src = o.src!; }));
-  const context = await imageCache.get(o.src!); if (!context) return null;
-  const local = transformPoint(inverse(matrixOf(o)), p), u = Math.floor((local.x - o.x) / o.width * context.canvas.width), v = Math.floor((local.y - o.y) / o.height * context.canvas.height);
-  if (u < 0 || v < 0 || u >= context.canvas.width || v >= context.canvas.height) return null;
-  const [r, g, b, a] = context.getImageData(u, v, 1, 1).data;
-  return a < 128 ? null : '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');
-}
+import { colorAtPoint } from '../document/pickColor';
 /** Barra flutuante do PowerClip (CorelDRAW 2026): editar, selecionar conteúdo, extrair, travar e ajustar o conteúdo. */
 type PowerClipAction = 'edit' | 'select' | 'extract' | 'lock' | 'unlock' | 'fit' | 'fill' | 'stretch' | 'center';
 function PowerClipBar({ frame, viewport, command }: { frame: VectorObject; viewport: { x: number; y: number; zoom: number }; command: (c: PowerClipAction) => void }) {
@@ -312,6 +303,8 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
   const targetId = (target: EventTarget) => { const id = (target as Element).closest('[data-object-id]')?.getAttribute('data-object-id') ?? null; return id && lockedIds.has(id) ? null : id; };
   // Objeto sob o ponteiro, mesmo quando o canvas captura o ponteiro (cliques e duplos cliques após arrastar).
   const idAt = (clientX: number, clientY: number) => { for (const element of window.document.elementsFromPoint(clientX, clientY)) { const id = element.closest('.canvas-viewport [data-object-id]')?.getAttribute('data-object-id'); if (id && !lockedIds.has(id)) return id; } return null; };
+  /** Todos os objetos sob o ponteiro, do mais alto para o mais baixo (sem repetir). */
+  const idsAt = (clientX: number, clientY: number) => { const ids: string[] = []; for (const element of window.document.elementsFromPoint(clientX, clientY)) { const id = element.closest('.canvas-viewport [data-object-id]')?.getAttribute('data-object-id'); if (id && !lockedIds.has(id) && !ids.includes(id)) ids.push(id); } return ids; };
   /** Elemento clicado para a seleção: alças da moldura ou o primeiro objeto desbloqueado sob o ponteiro. */
   const pickTarget = (event: { clientX: number; clientY: number; currentTarget: Element }, p: Point) => {
     let hit: Element | null = null, hitId: string | null = null;
@@ -330,10 +323,9 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
       if (!object || !sample) { setMessage(sample ? 'Shift + clique em um objeto aplica a cor pega.' : 'Pegue uma cor primeiro (clique sem Shift).'); return; }
       commitEdit(); dispatch({ type: 'set-objects', objects: document.objects.map(o => o.id === object.id && o.type !== 'image' ? (o.fill === 'none' && o.stroke && o.stroke !== 'none' && o.type === 'path' && !o.commands?.some(c => c.type === 'Z') ? { ...o, stroke: sample } : solidFill(o, sample)) : o) }); commitEdit(); return;
     }
-    let color: string | null = null;
-    if (object?.type === 'image') color = await imagePixel(object, p);
-    else if (object) color = object.fill !== 'none' ? object.fill : object.stroke && object.stroke !== 'none' ? object.stroke : null;
-    else if (p.x >= 0 && p.y >= 0 && p.x <= document.artboard.width && p.y <= document.artboard.height) color = '#ffffff';
+    // Olha tudo o que está sob o ponteiro (inclusive o conteúdo de PowerClip) e pega a cor visível.
+    let color: string | null = await colorAtPoint(document.objects, idsAt(event.clientX, event.clientY), p);
+    if (!color && p.x >= 0 && p.y >= 0 && p.x <= document.artboard.width && p.y <= document.artboard.height) color = '#ffffff';
     if (!color) { setMessage('Conta-gotas: nenhuma cor neste ponto.'); return; }
     const palette = document.palette ?? [];
     setSample(color); setFill(color);
@@ -379,7 +371,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     if (deform.active) { if (deform.down(event.target as Element, p, event.pointerId, idAt(event.clientX, event.clientY), event)) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (mesh.active) { mesh.down(event.target as Element, p, idAt(event.clientX, event.clientY), event.shiftKey || event.ctrlKey); return; }
     if (maskBrush.active) { if (maskBrush.down(p, event.pointerId, idAt(event.clientX, event.clientY))) event.currentTarget.setPointerCapture(event.pointerId); return; }
-    if (paintBrush.active) { if (paintBrush.down(p, event.pointerId, idAt(event.clientX, event.clientY), event.altKey, event.shiftKey, pressureOf(event))) event.currentTarget.setPointerCapture(event.pointerId); return; }
+    if (paintBrush.active) { if (event.altKey) { paintBrush.pick(colorAtPoint(document.objects, idsAt(event.clientX, event.clientY), p), p.x >= 0 && p.y >= 0 && p.x <= document.artboard.width && p.y <= document.artboard.height); return; } if (paintBrush.down(p, event.pointerId, idAt(event.clientX, event.clientY), false, event.shiftKey, pressureOf(event))) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (stamp.active) { if (stamp.down(p, event.pointerId, idAt(event.clientX, event.clientY), event.altKey)) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (effectsTool.active) { if (effectsTool.down(p, event.pointerId, idAt(event.clientX, event.clientY))) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (cut.active) { if (cut.down(p, event.pointerId, idAt(event.clientX, event.clientY))) event.currentTarget.setPointerCapture(event.pointerId); return; }

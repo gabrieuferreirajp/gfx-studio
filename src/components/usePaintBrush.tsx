@@ -53,6 +53,8 @@ let hoverPoint: Point | null = null;
 const hoverListeners = new Set<() => void>();
 const setHover = (p: Point | null) => { if (p === hoverPoint) return; hoverPoint = p; hoverListeners.forEach(l => l()); };
 const subscribeHover = (l: () => void) => { hoverListeners.add(l); return () => { hoverListeners.delete(l); }; };
+let altHeld = false;
+const setAlt = (v: boolean) => { if (altHeld === v) return; altHeld = v; hoverListeners.forEach(l => l()); };
 type Resize = { pointerId: number; x: number; y: number; size: number; hardness: number; zoom: number };
 let resizing: Resize | null = null;
 const setResizing = (r: Resize | null) => { resizing = r; hoverListeners.forEach(l => l()); };
@@ -91,10 +93,31 @@ type P = Point & { pr: number };
 type Rect = { x0: number; y0: number; x1: number; y1: number };
 type Stroke = {
   pointerId: number; id: string; object: VectorObject; base: HTMLCanvasElement | null; layer: HTMLCanvasElement | null; liveCanvas: HTMLCanvasElement | null;
+  /** Camada de pintura sem transformação: cresce quando o traço chega na borda e é recortada no fim. */
+  growable: boolean; ended: boolean; cancelled?: boolean; endPointer: Point | null;
   queue: { p: Point; pr: number }[]; mouse: { p: Point; pr: number } | null; sm: Point | null; smPr: number; raw: P | null; mid: P | null; last: P | null; remain: number; frame: number | null; dirty: Rect | null;
   mime: string; erase: boolean; hidden: Element[]; straightFrom: Point | null;
 };
 const lastEnd = new Map<string, Point>();
+export const PAINT_LAYER = 'Camada de pintura';
+const MAX_SIDE = 8192;
+const isPaintLayer = (o: VectorObject) => o.type === 'image' && o.name === PAINT_LAYER;
+const untransformed = (o: VectorObject) => matrixOf(o).every((v, i) => Math.abs(v - (i === 0 || i === 3 ? 1 : 0)) < 1e-9);
+// Bitmaps já abertos no pincel: a pincelada seguinte não precisa decodificar o PNG de novo (evita o atraso que perdia traços curtos).
+const canvasCache = new Map<string, { src: string; canvas: HTMLCanvasElement }>();
+const remember = (id: string, src: string, canvas: HTMLCanvasElement) => { canvasCache.delete(id); canvasCache.set(id, { src, canvas }); while (canvasCache.size > 3) canvasCache.delete(canvasCache.keys().next().value!); };
+let blankSrc: string | null = null;
+const blankImage = () => blankSrc ??= (() => { const c = window.document.createElement('canvas'); c.width = 1; c.height = 1; return c.toDataURL('image/png'); })();
+/** Menor retângulo (em pixels) que contém tudo o que não é transparente; null se o bitmap está vazio. */
+function contentBounds(c: HTMLCanvasElement): Rect | null {
+  const W = c.width, H = c.height, ctx = c.getContext('2d', { willReadFrequently: true })!, band = Math.max(1, Math.floor(2_000_000 / W));
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let top = 0; top < H; top += band) {
+    const h = Math.min(band, H - top), px = new Uint32Array(ctx.getImageData(0, top, W, h).data.buffer);
+    for (let y = 0; y < h; y++) for (let x = 0, i = y * W; x < W; x++, i++) if ((px[i] >>> 24) !== 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (top + y < y0) y0 = top + y; if (top + y > y1) y1 = top + y; }
+  }
+  return x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+}
 const imageElements = (id: string) => [...window.document.querySelectorAll(`.canvas-viewport [data-object-id="${CSS.escape(id)}"] image`)].filter(e => !e.closest('mask'));
 
 export function usePaintBrush() {
@@ -109,7 +132,11 @@ export function usePaintBrush() {
     prevFill.current = fill;
   }, [fill, active]);
   useEffect(() => {
-    if (!active) { setHover(null); return; }
+    if (!active) { setHover(null); setAlt(false); return; }
+    // Alt: o pincel vira conta-gotas (cursor de conta-gotas enquanto a tecla está apertada). Evita o Alt focar o menu.
+    const altKey = (e: KeyboardEvent) => { if (e.key !== 'Alt') return; setAlt(e.type === 'keydown'); e.preventDefault(); };
+    const altOff = () => setAlt(false);
+    window.addEventListener('keydown', altKey, true); window.addEventListener('keyup', altKey, true); window.addEventListener('blur', altOff);
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
       const o = paintStore.get();
@@ -122,7 +149,8 @@ export function usePaintBrush() {
       else return;
       e.preventDefault(); e.stopImmediatePropagation();
     };
-    window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true);
+    window.addEventListener('keydown', key, true);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('keydown', altKey, true); window.removeEventListener('keyup', altKey, true); window.removeEventListener('blur', altOff); setAlt(false); };
   }, [active]);
 
   /** Pixels do bitmap por unidade do documento (o objeto pode estar escalado). */
@@ -159,7 +187,25 @@ export function usePaintBrush() {
   function feed(s: Stroke, world: Point, pr: number) {
     const k = clamp(paintStore.get().smoothing, 0, 100) / 100 * 0.92;
     s.sm = s.sm ? { x: s.sm.x + (world.x - s.sm.x) * (1 - k), y: s.sm.y + (world.y - s.sm.y) * (1 - k) } : world; s.smPr = s.smPr + (pr - s.smPr) * (1 - k);
-    s.last = { ...toPixel(s.object, s.base!, s.sm), pr: s.smPr }; addPoint(s, s.last);
+    let q = toPixel(s.object, s.base!, s.sm);
+    if (s.growable && grow(s, q, radius(s) + 3)) q = toPixel(s.object, s.base!, s.sm);
+    s.last = { ...q, pr: s.smPr }; addPoint(s, s.last);
+  }
+  /** Aumenta o bitmap da camada de pintura (para qualquer lado) quando o traço chega perto da borda. */
+  function grow(s: Stroke, q: Point, pad: number): boolean {
+    const W = s.base!.width, H = s.base!.height, side = (need: number, chunk: number) => need > 0 ? need + chunk : 0;
+    const need = { l: Math.ceil(pad - q.x), t: Math.ceil(pad - q.y), r: Math.ceil(q.x + pad - W), b: Math.ceil(q.y + pad - H) };
+    if (need.l <= 0 && need.t <= 0 && need.r <= 0 && need.b <= 0) return false;
+    let chunk = 512, l = side(need.l, chunk), t = side(need.t, chunk), r = side(need.r, chunk), b = side(need.b, chunk);
+    if (W + l + r > MAX_SIDE || H + t + b > MAX_SIDE) { chunk = 0; l = side(need.l, 0); t = side(need.t, 0); r = side(need.r, 0); b = side(need.b, 0); }
+    if (W + l + r > MAX_SIDE || H + t + b > MAX_SIDE) return false;
+    const NW = W + l + r, NH = H + t + b, copy = (c: HTMLCanvasElement) => { const n = window.document.createElement('canvas'); n.width = NW; n.height = NH; n.getContext('2d')!.drawImage(c, l, t); return n; };
+    const o = s.object, dx = W / o.width, dy = H / o.height;
+    s.base = copy(s.base!); s.layer = copy(s.layer!); s.liveCanvas = copy(s.liveCanvas!);
+    s.object = { ...o, x: o.x - l / dx, y: o.y - t / dy, width: NW / dx, height: NH / dy };
+    for (const pt of [s.raw, s.mid, s.last]) if (pt) { pt.x += l; pt.y += t; }
+    if (s.dirty) s.dirty = { x0: s.dirty.x0 + l, y0: s.dirty.y0 + t, x1: s.dirty.x1 + l, y1: s.dirty.y1 + t };
+    setLive({ object: s.object, canvas: s.liveCanvas }); return true;
   }
   function paintPoints(s: Stroke, pts: { p: Point; pr: number }[]) {
     if (!s.base) { s.queue.push(...pts); return; }
@@ -182,19 +228,13 @@ export function usePaintBrush() {
       const d = s.dirty; s.dirty = null; composeRegion(s, s.liveCanvas.getContext('2d')!, d);
     });
   }
-  /** Cor sob o cursor (Alt+clique): pixel do bitmap ou cor de preenchimento do objeto. */
-  async function sample(p: Point, target: VectorObject | undefined) {
-    if (!target) { setMessage('Conta-gotas: clique sobre um objeto para pegar a cor.'); return; }
-    let hex: string | null = null;
-    if (target.type === 'image' && target.src) {
-      try {
-        const img = await loadImage(target.src), c = window.document.createElement('canvas'); c.width = 1; c.height = 1;
-        const q = toPixel(target, { width: img.naturalWidth, height: img.naturalHeight }, p), ctx = c.getContext('2d', { willReadFrequently: true })!;
-        ctx.drawImage(img, clamp(Math.floor(q.x), 0, img.naturalWidth - 1), clamp(Math.floor(q.y), 0, img.naturalHeight - 1), 1, 1, 0, 0, 1, 1);
-        const d = ctx.getImageData(0, 0, 1, 1).data; if (d[3] > 0) hex = toHex(d[0], d[1], d[2]);
-      } catch { hex = null; }
-    } else if (isHex(target.fill)) hex = target.fill;
-    if (hex) { paintStore.set({ color: hex }); setMessage(`Cor do pincel: ${hex.toUpperCase()}`); } else setMessage('Não foi possível pegar a cor neste ponto.');
+  /** Alt + clique: o pincel pega a cor visível sob o cursor (a Canvas calcula a cor, inclusive dentro de PowerClip). */
+  function pick(color: Promise<string | null>, onPage: boolean) {
+    paintPicker.close();
+    void color.then(c => {
+      const hex = c ?? (onPage ? '#ffffff' : null);
+      if (hex) { paintStore.set({ color: hex }); setMessage(`Cor do pincel: ${hex.toUpperCase()}`); } else setMessage('Conta-gotas: nenhuma cor neste ponto.');
+    });
   }
   /** Botão direito: com Alt, ajusta tamanho/dureza arrastando; sem Alt, abre o seletor de pincel. */
   function right(p: Point, pointerId: number, clientX: number, clientY: number, alt: boolean): boolean {
@@ -204,50 +244,54 @@ export function usePaintBrush() {
     const o = paintStore.get(); setResizing({ pointerId, x: clientX, y: clientY, size: o.size, hardness: o.hardness, zoom: viewport.zoom });
     return true;
   }
-  function down(p: Point, pointerId: number, targetId: string | null, alt: boolean, shift: boolean, pr: number): boolean {
+  function down(p: Point, pointerId: number, targetId: string | null, _alt: boolean, shift: boolean, pr: number): boolean {
     if (!active) return false;
     paintPicker.close();
     const target = document.objects.find(o => o.id === targetId);
-    if (alt) { void sample(p, target); return false; }
     const selected = document.objects.filter(o => selectedIds.includes(o.id));
-    // Pinta na camada selecionada se o clique cair nela; senão no bitmap sob o cursor; senão cria uma camada nova.
+    // Pinta na camada de pintura selecionada (mesmo longe dela: ela cresce), na camada selecionada se o clique cair nela,
+    // no bitmap sob o cursor, ou cria uma camada nova.
     const inside = (o: VectorObject) => { const l = transformPoint(inverse(matrixOf(o)), p); return l.x >= o.x && l.x <= o.x + o.width && l.y >= o.y && l.y <= o.y + o.height; };
-    const chosen = selected.length === 1 && selected[0].type === 'image' && inside(selected[0]) ? selected[0] : target?.type === 'image' ? target : undefined;
+    const sel = selected.length === 1 && selected[0].type === 'image' ? selected[0] : undefined;
+    const chosen = sel && (inside(sel) || (isPaintLayer(sel) && untransformed(sel))) ? sel : target?.type === 'image' ? target : undefined;
     let object: VectorObject | undefined = chosen;
     if (object && isBlocked(document, object)) { setMessage('Esta camada está bloqueada ou oculta.'); return false; }
     beginEdit();
-    let created = false;
+    let created = false, fresh: HTMLCanvasElement | null = null;
     if (!object) {
-      // Camada de pintura transparente que cobre a página, todos os objetos e a área do clique (até 4096 px de lado, 2× a resolução da tela).
-      const page = document.artboard, pad = 300;
-      let x0 = Math.min(0, p.x - pad), y0 = Math.min(0, p.y - pad), x1 = Math.max(page.width, p.x + pad), y1 = Math.max(page.height, p.y + pad);
-      for (const o of document.objects) if (!o.hidden) for (const c of objectCorners(o)) { x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x); y1 = Math.max(y1, c.y); }
-      const width = x1 - x0, height = y1 - y0, k = Math.min(2, 4096 / Math.max(width, height)), c = window.document.createElement('canvas');
-      c.width = Math.max(1, Math.round(width * k)); c.height = Math.max(1, Math.round(height * k));
-      object = { id: crypto.randomUUID(), type: 'image', name: 'Camada de pintura', x: x0, y: y0, width, height, fill: 'none', src: c.toDataURL('image/png') };
+      // Camada de pintura nova: começa pequena em volta do clique e cresce conforme o traço avança (2× a resolução da tela).
+      const half = 256, k = 2, c = window.document.createElement('canvas');
+      c.width = c.height = half * 2 * k; fresh = c;
+      object = { id: crypto.randomUUID(), type: 'image', name: PAINT_LAYER, x: p.x - half, y: p.y - half, width: half * 2, height: half * 2, fill: 'none', src: blankImage() };
       created = true;
       const added = object;
       dispatch({ type: 'set-objects', objects: [...document.objects, added] }); latest.current = [...latest.current, added];
     }
     setSelection([object.id]);
-    const erase = paintStore.get().mode === 'erase', mime = erase ? 'image/png' : object.src!.startsWith('data:image/jpeg') ? 'image/jpeg' : 'image/png';
-    const s: Stroke = { pointerId, id: object.id, object, base: null, layer: null, liveCanvas: null, queue: [{ p, pr }], mouse: { p, pr }, sm: null, smPr: pr, raw: null, mid: null, last: null, remain: 0, frame: null, dirty: null, mime, erase, hidden: [], straightFrom: null };
+    const erase = paintStore.get().mode === 'erase', mime = erase || isPaintLayer(object) ? 'image/png' : object.src!.startsWith('data:image/jpeg') ? 'image/jpeg' : 'image/png';
+    const s: Stroke = { pointerId, id: object.id, object, base: null, layer: null, liveCanvas: null, growable: isPaintLayer(object) && untransformed(object), ended: false, endPointer: null, queue: [{ p, pr }], mouse: { p, pr }, sm: null, smPr: pr, raw: null, mid: null, last: null, remain: 0, frame: null, dirty: null, mime, erase, hidden: [], straightFrom: null };
     const from = lastEnd.get(object.id); if (shift && from && !created) s.straightFrom = from;
     stroke.current = s;
-    void loadImage(object.src!).then(img => {
-      if (stroke.current !== s) return;
-      const base = window.document.createElement('canvas'); base.width = img.naturalWidth; base.height = img.naturalHeight;
-      base.getContext('2d')!.drawImage(img, 0, 0);
+    const start = (base: HTMLCanvasElement) => {
       const layer = window.document.createElement('canvas'); layer.width = base.width; layer.height = base.height;
       const liveCanvas = window.document.createElement('canvas'); liveCanvas.width = base.width; liveCanvas.height = base.height; liveCanvas.getContext('2d')!.drawImage(base, 0, 0);
       s.base = base; s.layer = layer; s.liveCanvas = liveCanvas;
       s.hidden = imageElements(object!.id); s.hidden.forEach(e => (e as SVGElement).style.visibility = 'hidden');
-      setLive({ object: object!, canvas: liveCanvas });
+      setLive({ object: s.object, canvas: liveCanvas });
       const queued = s.queue; s.queue = [];
       // Shift+clique: reta desde o fim da pincelada anterior até o clique.
-      if (s.straightFrom) { const a = s.straightFrom; s.sm = a; feed(s, a, 1); const n = Math.max(1, Math.ceil(Math.hypot(queued[0].p.x - a.x, queued[0].p.y - a.y) / 2)); const saved = paintStore.get().smoothing; paintStore.set({ smoothing: 0 }); for (let i = 1; i <= n; i++) feed(s, { x: a.x + (queued[0].p.x - a.x) * i / n, y: a.y + (queued[0].p.y - a.y) * i / n }, 1); paintStore.set({ smoothing: saved }); schedule(s); return; }
-      paintPoints(s, queued);
-    }).catch(() => { setMessage('Não foi possível ler este bitmap.'); stroke.current = null; commitEdit(); });
+      if (s.straightFrom) { const a = s.straightFrom; s.sm = a; feed(s, a, 1); const n = Math.max(1, Math.ceil(Math.hypot(queued[0].p.x - a.x, queued[0].p.y - a.y) / 2)); const saved = paintStore.get().smoothing; paintStore.set({ smoothing: 0 }); for (let i = 1; i <= n; i++) feed(s, { x: a.x + (queued[0].p.x - a.x) * i / n, y: a.y + (queued[0].p.y - a.y) * i / n }, 1); paintStore.set({ smoothing: saved }); schedule(s); }
+      else paintPoints(s, queued);
+      if (s.ended) finish(s);
+    };
+    const cached = canvasCache.get(object.id);
+    if (fresh) start(fresh);
+    else if (cached && cached.src === object.src) start(cached.canvas);
+    else void loadImage(object.src!).then(img => {
+      if (s.cancelled) return;
+      const base = window.document.createElement('canvas'); base.width = img.naturalWidth; base.height = img.naturalHeight;
+      base.getContext('2d')!.drawImage(img, 0, 0); start(base);
+    }).catch(() => { setMessage('Não foi possível ler este bitmap.'); s.cancelled = true; if (stroke.current === s) stroke.current = null; commitEdit(); });
     return true;
   }
   /** `points`: pontos intermediários do mouse (eventos coalescidos); `pressures`: pressão de cada um (caneta; mouse = 1). */
@@ -265,28 +309,43 @@ export function usePaintBrush() {
   function up(pointerId: number) {
     if (resizing?.pointerId === pointerId) { setResizing(null); return; }
     const s = stroke.current; if (!s || s.pointerId !== pointerId) return;
-    if (s.base && s.layer && s.sm && s.mouse) {
+    stroke.current = null;
+    // Bitmap ainda sendo lido (traço muito rápido): termina assim que ele chegar, sem perder a pincelada.
+    if (!s.base) { s.ended = true; return; }
+    finish(s);
+  }
+  /** Fecha a pincelada: alcança o mouse, junta com o bitmap, recorta a camada de pintura e grava um passo do Desfazer. */
+  function finish(s: Stroke) {
+    if (stroke.current === s) stroke.current = null;
+    if (s.sm && s.mouse) {
       // Alcança o mouse no fim do traço (a suavização deixa o pincel um pouco atrás).
       for (let i = 0; i < 60 && Math.hypot(s.sm.x - s.mouse.p.x, s.sm.y - s.mouse.p.y) > 0.3; i++) feed(s, s.mouse.p, s.mouse.pr);
       if (s.raw && s.mid) along(s, [s.mid, s.raw]);
     }
-    stroke.current = null;
-    if (s.frame !== null) window.cancelAnimationFrame(s.frame);
+    if (s.frame !== null) { window.cancelAnimationFrame(s.frame); s.frame = null; }
+    if (s.dirty) { composeRegion(s, s.liveCanvas!.getContext('2d')!, s.dirty); s.dirty = null; }
     const clean = () => { s.hidden.forEach(e => (e as SVGElement).style.visibility = ''); setLive(null); };
-    if (s.base && s.layer) {
-      if (s.sm) lastEnd.set(s.id, s.sm);
-      const out = window.document.createElement('canvas'); out.width = s.base.width; out.height = s.base.height;
-      composeRegion(s, out.getContext('2d')!, null);
-      const src = out.toDataURL(s.mime, 0.95);
-      imageElements(s.id).forEach(e => e.setAttribute('href', src));
-      dispatch({ type: 'set-objects', objects: latest.current.map(o => o.id === s.id ? { ...o, src } : o) });
-      const img = new Image(); img.src = src; const done = () => window.requestAnimationFrame(clean);
-      void img.decode().then(done, done); window.setTimeout(clean, 1500);
-    } else clean();
+    if (s.sm) lastEnd.set(s.id, s.sm);
+    // Resultado = o que já está no canvas ao vivo. Camada de pintura: recorta nos limites do que foi pintado.
+    let out = s.liveCanvas!, object = s.object;
+    if (s.growable) {
+      const box = contentBounds(out);
+      if (box && (box.x0 > 0 || box.y0 > 0 || box.x1 < out.width || box.y1 < out.height)) {
+        const dx = out.width / object.width, dy = out.height / object.height, cut = window.document.createElement('canvas');
+        cut.width = box.x1 - box.x0; cut.height = box.y1 - box.y0; cut.getContext('2d')!.drawImage(out, -box.x0, -box.y0);
+        object = { ...object, x: object.x + box.x0 / dx, y: object.y + box.y0 / dy, width: cut.width / dx, height: cut.height / dy }; out = cut;
+      }
+    }
+    const src = out.toDataURL(s.mime, 0.95);
+    remember(s.id, src, out);
+    imageElements(s.id).forEach(e => e.setAttribute('href', src));
+    dispatch({ type: 'set-objects', objects: latest.current.map(o => o.id === s.id ? { ...o, src, x: object.x, y: object.y, width: object.width, height: object.height } : o) });
+    const img = new Image(); img.src = src; const done = () => window.requestAnimationFrame(clean);
+    void img.decode().then(done, done); window.setTimeout(clean, 1500);
     commitEdit();
   }
   const element = active ? <PaintCursor zoom={viewport.zoom} /> : null;
-  return { active, down, right, move, up, isDragging: () => !!stroke.current || !!resizing, element, leave: () => { if (!resizing) setHover(null); } };
+  return { active, down, pick, right, move, up, isDragging: () => !!stroke.current || !!resizing, element, leave: () => { if (!resizing) setHover(null); } };
 }
 
 /** Canvas ao vivo por cima do bitmap que está sendo pintado. */
@@ -302,8 +361,16 @@ function PaintCursor({ zoom: z }: { zoom: number }) {
   const o = usePaint(), hover = useSyncExternalStore(subscribeHover, () => hoverPoint), resize = useSyncExternalStore(subscribeHover, () => resizing);
   const open = useSyncExternalStore(subscribePicker, () => picker);
   const pickerView = open ? createPortal(<PaintPicker x={open.x} y={open.y} />, window.document.querySelector('.app') ?? window.document.body) : null;
+  const alt = useSyncExternalStore(subscribeHover, () => altHeld);
   const r = o.size / 2, ry = r * o.roundness / 100;
   if (!hover) return <>{pickerView}<LiveLayer /></>;
+  // Alt apertado: o pincel vira conta-gotas (clique pega a cor).
+  if (alt && !resize) return <g pointerEvents="none">{pickerView}<LiveLayer />
+    <g transform={`translate(${hover.x} ${hover.y}) scale(${1 / z})`} fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <circle r={9} stroke="#fff" strokeWidth={4} /><circle r={9} stroke="#000" strokeWidth={1.5} /><circle r={1.5} fill="#000" />
+      <path d="M7 7 L20 20" stroke="#fff" strokeWidth={5} /><path d="M7 7 L20 20" stroke="#000" strokeWidth={2.5} />
+    </g>
+  </g>;
   if (resize) return <g pointerEvents="none">{pickerView}<LiveLayer />
     <defs><radialGradient id="paint-brush-resize"><stop offset={`${Math.min(99, o.hardness)}%`} stopColor="#ff0000" stopOpacity={0.5} /><stop offset="100%" stopColor="#ff0000" stopOpacity={o.hardness >= 100 ? 0.5 : 0} /></radialGradient></defs>
     <circle cx={hover.x} cy={hover.y} r={r} fill="url(#paint-brush-resize)" stroke="#000" strokeOpacity={0.6} strokeWidth={1 / z} />
