@@ -6,6 +6,13 @@ const { execFile } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 
 const DIST = path.join(__dirname, '..', 'dist');
+// Política de conteúdo: só o próprio programa (sem scripts de fora, sem eval); imagens e fontes também de data: e blob: (arquivos abertos).
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'";
+// O motor de booleanas (Paper.js) roda num worker isolado, sem tela nem rede, e precisa de eval: a exceção vale só para ele.
+const CSP_BOOLEAN_WORKER = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'");
+// Arquivos que a interface pode pedir por caminho (recentes, arrastar): caminho local comum e formato conhecido; nunca rede (\servidor) nem dispositivo.
+const OPENABLE = /\.(?:gfxs|vectorstudio|svg|cdr|pdf|ai|eps|dxf|dwg)$/i;
+const isOpenablePath = file => typeof file === 'string' && path.isAbsolute(file) && !/^[\\/]{2}/.test(file) && OPENABLE.test(file);
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, allowServiceWorkers: false, corsEnabled: true, stream: true } }]);
 let window = null;
 const pendingFiles = [];
@@ -284,11 +291,11 @@ async function readForEditor(file) {
   throw new Error('Formato não suportado.');
 }
 /** Tela de boas-vindas: tamanho e existência dos arquivos recentes. */
-ipcMain.handle('vs:file-info', (_event, request) => (Array.isArray(request?.paths) ? request.paths.slice(0, 20) : []).map(p => { const file = String(p); try { const st = fs.statSync(file); return { path: file, exists: st.isFile(), size: st.size }; } catch { return { path: file, exists: false, size: 0 }; } }));
+ipcMain.handle('vs:file-info', (_event, request) => (Array.isArray(request?.paths) ? request.paths.slice(0, 20) : []).map(p => { const file = String(p); if (!isOpenablePath(file)) return { path: file, exists: false, size: 0 }; try { const st = fs.statSync(file); return { path: file, exists: st.isFile(), size: st.size }; } catch { return { path: file, exists: false, size: 0 }; } }));
 /** Abrir recente: lê um arquivo pelo caminho guardado na lista de recentes. */
 ipcMain.handle('vs:open-path', async (_event, request) => {
   const file = String(request?.path ?? '');
-  if (!file || !path.isAbsolute(file)) return { ok: false, error: 'Caminho inválido.' };
+  if (!isOpenablePath(file)) return { ok: false, error: 'Caminho inválido ou formato não suportado.' };
   if (!fs.existsSync(file)) return { ok: false, error: `O arquivo não existe mais: ${file}` };
   try { return { ok: true, file: await readForEditor(file) }; } catch (error) { return { ok: false, error: error.message }; }
 });
@@ -352,12 +359,20 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', (_event, argv) => { if (window) { if (window.isMinimized()) window.restore(); window.focus(); } sendFile(projectArgument(argv)); });
   app.whenReady().then(() => {
-    protocol.handle('app', request => {
+    protocol.handle('app', async request => {
       const { pathname } = new URL(request.url);
       const file = path.normalize(path.join(DIST, decodeURIComponent(pathname)));
-      if (!file.startsWith(DIST)) return new Response('Não encontrado', { status: 404 });
-      return net.fetch(pathToFileURL(file).toString());
+      if (file !== DIST && !file.startsWith(DIST + path.sep)) return new Response('Não encontrado', { status: 404 });
+      const response = await net.fetch(pathToFileURL(file).toString());
+      const headers = new Headers(response.headers);
+      headers.set('Content-Security-Policy', /[\\/]boolean\.worker-[^\\/]*\.js$/.test(file) ? CSP_BOOLEAN_WORKER : CSP);
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     });
+    // Permissões do navegador: só a área de transferência (colar imagens e objetos); câmera, microfone, local etc. ficam negados.
+    const allowed = new Set(['clipboard-read', 'clipboard-sanitized-write']);
+    const ses = require('electron').session.defaultSession;
+    ses.setPermissionRequestHandler((_contents, permission, callback, details) => callback(allowed.has(permission) && String(details?.requestingUrl ?? '').startsWith('app://vectorstudio/')));
+    ses.setPermissionCheckHandler((_contents, permission, origin) => allowed.has(permission) && String(origin).startsWith('app://vectorstudio'));
     createWindow();
     sendFile(projectArgument(process.argv));
     setTimeout(prewarmInkscape, 4000);
