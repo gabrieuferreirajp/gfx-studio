@@ -64,6 +64,33 @@ if (cdrFile && existsSync(cdrFile)) {
   check('página 2 do CDR converte em SVG com texto', r?.svg > 1000 && r?.texto);
 } else console.log('• teste de CDR pulado (passe o caminho de um .cdr como argumento)');
 
+// Fluxo completo de arquivo: criar desenho → salvar → alterar e salvar de novo (cópia de segurança) → reabrir → exportar.
+{
+  const { createDocument, createObject } = await import('../src/document/model.ts');
+  const { serializeProject, parseProject } = await import('../src/document/persistence.ts');
+  const { exportScene, toSvg, toDwgScript } = await import('../src/io/exporters.ts');
+  const quadrado = (x, y, cor) => ({ ...createObject('rectangle', x, y, cor, '#000000'), width: 40, height: 30 });
+  const v1 = { ...createDocument(), name: 'Fluxo', objects: [quadrado(10, 10, '#ff0000'), quadrado(60, 10, '#00ff00')] };
+  const v2 = { ...v1, objects: [...v1.objects, { ...createObject('ellipse', 20, 60, '#0000ff', '#000000'), width: 50, height: 50 }] };
+  const arquivo = join(profile, 'fluxo.gfxs');
+  const call = (fn, ...args) => run(`window.vectorStudioDesktop.${fn}(...${JSON.stringify(args)})`);
+  const salvou1 = await call('saveProject', serializeProject(v1), arquivo, 'Fluxo', false, true);
+  check('salvar projeto grava o arquivo', salvou1.ok && existsSync(arquivo), salvou1.error ?? '');
+  const salvou2 = await call('saveProject', serializeProject(v2), arquivo, 'Fluxo', false, true);
+  check('salvar de novo guarda a cópia de segurança', salvou2.ok && existsSync(join(profile, 'Cópia_de_segurança_de_fluxo.gfxs')));
+  const aberto = await call('openPath', arquivo);
+  const reaberto = aberto.ok && aberto.file.kind === 'project' ? parseProject(aberto.file.content) : null;
+  check('reabrir pelo caminho devolve o mesmo desenho', reaberto?.objects.length === 3 && reaberto.objects.every((o, i) => o.id === v2.objects[i].id), `objetos: ${reaberto?.objects.length}`);
+  const cena = exportScene(reaberto ?? v2, 'page', []);
+  const svg = toSvg(cena);
+  const cdr = await call('exportCdr', svg, 27);
+  check('exportar CDR gera arquivo', cdr.ok && Object.keys(cdr.cdr ?? {}).length > 1000, cdr.error ?? `${Object.keys(cdr.cdr ?? {}).length} bytes`);
+  const dwg = await call('exportDwg', toDwgScript(cena).script);
+  check('exportar DWG gera arquivo', dwg.ok && Object.keys(dwg.dwg ?? {}).length > 500, dwg.error ?? `${Object.keys(dwg.dwg ?? {}).length} bytes`);
+  const dwgDeVolta = dwg.ok ? await call('convertExternal', Object.values(dwg.dwg), 'volta.dwg') : { ok: false };
+  check('DWG exportado é lido de volta como DXF', dwgDeVolta.ok && Object.keys(dwgDeVolta.dxf ?? {}).length > 500);
+}
+
 const falhas = results.filter(r => !r).length;
 console.log(falhas ? `\n${falhas} verificação(ões) falharam.` : '\nTudo certo.');
 await finish(falhas ? 1 : 0);
