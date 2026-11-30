@@ -12,6 +12,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "lint": "eslint .",
+    "smoke": "node tests/electron-smoke.mjs",
     "icon": "node scripts/build-icon.mjs",
     "thumbs": "node scripts/build-thumbnail.mjs",
     "desktop": "npm run build && electron .",
