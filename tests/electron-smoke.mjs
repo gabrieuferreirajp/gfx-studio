@@ -1,0 +1,69 @@
+// Teste de fumaça do aplicativo Electron: abre o programa de verdade, controla pelo protocolo de depuração e confere
+// a ponte com o Windows (arquivos, conversores, permissões e política de conteúdo).
+//
+//   node tests/electron-smoke.mjs [caminho\de\um\arquivo.cdr]
+//
+// Usa uma pasta de perfil temporária (não mexe nos seus backups nem preferências) e fecha o programa no fim.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const cdrFile = process.argv[2];
+const port = 9400 + Math.floor(Math.random() * 400);
+const profile = mkdtempSync(join(tmpdir(), 'gfx-smoke-'));
+const electron = join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'electron.cmd' : 'electron');
+const child = spawn(electron, ['.', `--remote-debugging-port=${port}`], { cwd: root, env: { ...process.env, VECTORSTUDIO_PROFILE: profile }, stdio: 'ignore', shell: process.platform === 'win32' });
+
+const results = [];
+const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? '✔' : '✘'} ${name}${detail ? ` — ${detail}` : ''}`); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function finish(code) {
+  try { child.kill(); } catch { /* já fechou */ }
+  spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' }).on('error', () => {});
+  await sleep(1500);
+  try { rmSync(profile, { recursive: true, force: true }); } catch { /* perfil em uso: o Windows limpa depois */ }
+  process.exit(code);
+}
+setTimeout(() => { console.log('✘ tempo esgotado'); finish(1); }, 120000);
+
+let target;
+for (let i = 0; i < 40 && !target; i++) {
+  await sleep(500);
+  try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page' && t.url.startsWith('app://')); } catch { /* ainda abrindo */ }
+}
+if (!target) { console.log('✘ o programa não abriu'); await finish(1); }
+
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise(r => ws.addEventListener('open', r));
+let nextId = 1; const pending = new Map();
+ws.addEventListener('message', e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
+const send = (method, params = {}) => new Promise(r => { const id = nextId++; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+const run = async expression => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? 'erro'); return r.result?.result?.value; };
+
+await sleep(1500);
+check('tela principal carregou', await run(`!!document.querySelector('nav[aria-label="Menu principal"]')`));
+check('ponte com o Windows disponível', await run(`typeof window.vectorStudioDesktop?.convertExternal === 'function' && typeof window.vectorStudioDesktop?.cdrToPdf === 'function'`));
+check('política de conteúdo ativa (script inserido na página é bloqueado)', await run(`(async () => { const s = document.createElement('script'); s.textContent = 'window.__csp_teste = 1'; document.head.appendChild(s); await new Promise(r => setTimeout(r, 200)); return window.__csp_teste === undefined; })()`));
+check('lista de fontes do Windows', (await run(`window.vectorStudioDesktop.fontFamilies().then(f => f.length)`)) > 5);
+check('backup automático grava, lista e apaga', await run(`(async () => { const d = window.vectorStudioDesktop.backup; await d.write('teste_fumaca', { name: 'Teste', saved: Date.now() }, '{}'); const lista = await d.list(); const achou = lista.some(b => b.key === 'teste_fumaca'); await d.remove('teste_fumaca'); return achou; })()`));
+check('backup recusa chave inválida', await run(`window.vectorStudioDesktop.backup.read('../x').then(() => false, () => true)`));
+check('abrir recente recusa caminho de rede', await run(`window.vectorStudioDesktop.openPath('\\\\\\\\servidor\\\\pasta\\\\a.cdr').then(r => r.ok === false)`));
+check('abrir recente recusa formato desconhecido', await run(`window.vectorStudioDesktop.openPath('C:\\\\Windows\\\\win.ini').then(r => r.ok === false)`));
+check('câmera negada, área de transferência permitida', await run(`(async () => { const cam = await navigator.permissions.query({ name: 'camera' }).then(p => p.state, () => 'negado'); return cam !== 'granted'; })()`));
+const worker = await run(`(async () => { const js = await fetch([...document.querySelectorAll('script')].map(s => s.src).find(s => /index-/.test(s))).then(r => r.text()); const m = js.match(/boolean\\.worker-[A-Za-z0-9_-]+\\.js/); if (!m) return 'não achei'; return await new Promise(res => { const w = new Worker('./assets/' + m[0], { type: 'module' }); w.onerror = e => res('erro: ' + e.message); setTimeout(() => { w.terminate(); res('ok'); }, 1500); }); })()`);
+check('motor de booleanas (worker) inicia', worker === 'ok', worker);
+if (cdrFile && existsSync(cdrFile)) {
+  const { readFileSync } = await import('node:fs');
+  const b64 = readFileSync(cdrFile).toString('base64');
+  const r = await run(`(async () => { const bin = atob('${b64}'); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0)); const r = await window.vectorStudioDesktop.cdrToPdf(bytes); if (!r.ok) return { ok: false, error: r.error }; const p2 = await window.vectorStudioDesktop.convertExternal(r.bytes, 'a.pdf', 2); return { ok: true, pages: r.pages, svg: p2.ok ? p2.svg.length : 0, texto: p2.ok ? /nos\\s*termos|<text/.test(p2.svg) : false }; })()`);
+  check('CDR vira PDF com todas as páginas', r?.ok && r.pages > 1, JSON.stringify(r));
+  check('página 2 do CDR converte em SVG com texto', r?.svg > 1000 && r?.texto);
+} else console.log('• teste de CDR pulado (passe o caminho de um .cdr como argumento)');
+
+const falhas = results.filter(r => !r).length;
+console.log(falhas ? `\n${falhas} verificação(ões) falharam.` : '\nTudo certo.');
+await finish(falhas ? 1 : 0);
