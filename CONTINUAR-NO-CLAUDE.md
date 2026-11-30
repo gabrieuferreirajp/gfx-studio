@@ -1,4 +1,4 @@
-# Continuar o GFX Studio — resumo atual (versão 0.29.3, 30/11/2026)
+# Continuar o GFX Studio — resumo atual (versão 0.29.4, 30/11/2026)
 
 Detalhe de cada versão e das rodadas antigas: `docs/HISTORICO-DE-VERSOES.md`. Regras do projeto: `CLAUDE.md`.
 
