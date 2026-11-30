@@ -1,6 +1,6 @@
 # GFX Studio (antigo Vector Studio) — instruções para continuidade
 
-Leia `CONTINUAR-NO-CLAUDE.md` (histórico das versões) antes de modificar o projeto.
+Leia `CONTINUAR-NO-CLAUDE.md` (estado atual, decisões e pendências) antes de modificar o projeto. O detalhe das versões antigas está em `docs/HISTORICO-DE-VERSOES.md`.
 
 ## Projeto
 Editor gráfico vetorial offline para Windows, existente e funcional. Vite + React 19 + TypeScript + SVG nativo + CSS + Lucide. Paper.js 0.12.18 realiza operações booleanas em Web Worker. Não recrie o projeto nem substitua o motor por canvas/rasterização.
@@ -12,7 +12,9 @@ Editor gráfico vetorial offline para Windows, existente e funcional. Vite + Rea
 - Preservar todas as ferramentas já implementadas. Fazer somente o escopo solicitado, sem refatorações desnecessárias ou dependências supérfluas.
 - Não implementar CDR/AI sem solicitação. O aplicativo instalado usa Electron (pedido do usuário; não há Rust nesta máquina, por isso não Tauri). Exportação PDF/SVG/EPS/DXF/DWG/PLT/PNG/JPG/WebP foi pedida e existe (`src/io/exporters.ts`; DWG só no app instalado, gerado pelo dwgadd do LibreDWG); abrir/importar DXF e DWG existe (DWG convertido pelo LibreDWG embutido em resources/libredwg).
 - Não criar controles decorativos que aparentem funcionar. Comandos indisponíveis devem indicar isso.
-- Executar testes e build e corrigir erros introduzidos.
+- Executar testes, `npm run lint` e build e corrigir erros introduzidos; para mudanças no Electron, rodar também `npm run smoke`.
+- Commits pequenos, um assunto por commit; nunca `Co-Authored-By` do Claude.
+- Não reformatar o código em massa (o estilo compacto é intencional).
 
 ## Arquitetura
 - Pastas de `src`: `document/` (modelo, persistência, camadas, páginas, cores, unidades), `geometry/` (formas, nós, booleanas no worker, cortes, efeitos, ligações), `io/` (importar/exportar, área de transferência, ponte do Electron), `bitmap/` (rastreamento, recorte, máscara de camada), `text/`, `components/` (canvas e ferramentas), `workspace/` (interface Corel), `state/` (editor, histórico, arquivos, backup).
@@ -25,7 +27,7 @@ Editor gráfico vetorial offline para Windows, existente e funcional. Vite + Rea
 - `src/geometry/booleanGeometry.ts`, `boolean.worker.ts`, `booleanClient.ts`: motor Paper.js isolado, sem rasterização. Até 30 segundos de inicialização e 10 segundos de cálculo; falhas não substituem o documento.
 - `src/geometry/worldGeometry.ts`: geometria em coordenadas do documento (canvas e exportação desenham caminhos sem matriz, para o contorno não distorcer).
 - `src/geometry/powerClip.ts` (campo `clipParent`/`clipUnlocked`), `src/geometry/shapeFactory.ts` (polígono, estrela, espiral, papel milimetrado, mão livre), `src/bitmap/bitmapTrace.ts` (rastreamento), `src/io/clipboard.ts` (copiar/colar e imagens), `src/document/units.ts` (13 unidades do Corel).
-- `src/workspace/`: nova interface desktop e preferências de disposição em localStorage, independentes do documento/histórico. Implementada, mas a validação interativa completa foi interrompida pelo pedido de migração.
+- `src/workspace/`: nova interface desktop e preferências de disposição em localStorage, independentes do documento/histórico. A interface já está em uso diário.
 
 ## Comandos Windows
 Node.js 22.18+ ou 24 LTS. Execute na raiz:
@@ -39,7 +41,8 @@ npm.cmd run dev -- --port 5174 --strictPort
 Abra o endereço informado pelo Vite. Mantenha o processo em execução. Se a porta estiver ocupada, use o servidor já aberto ou escolha outra porta; não encerre processos indiscriminadamente. Preferências de interface são específicas da origem do navegador, incluindo a porta.
 
 ## Aplicativo instalado (Windows)
-Electron 38 + electron-builder (NSIS). `electron/main.cjs` serve `dist/` pelo protocolo `app://`, pede confirmação ao fechar com alterações, abre `.vectorstudio` pelo Windows (associação de arquivo) e expõe em `electron/preload.cjs` só a lista/arquivos de fontes do Windows (Ctrl+Q em textos) e tela cheia.
+Electron 38 + electron-builder (NSIS). `electron/main.cjs` serve `dist/` pelo protocolo `app://` com política de conteúdo (CSP; só o worker `boolean.worker` pode usar `eval`) e nega permissões exceto área de transferência; `fonts.cjs`, `converters.cjs` (Inkscape, tracedraw, LibreDWG, IA de fundo) e `backup.cjs` guardam o resto. CDR abre pelo tracedraw → PDF → Inkscape (todas as páginas), com o Inkscape direto como reserva.
+`electron/main.cjs` também pede confirmação ao fechar com alterações, abre `.vectorstudio` pelo Windows (associação de arquivo) e expõe em `electron/preload.cjs` só a lista/arquivos de fontes do Windows (Ctrl+Q em textos) e tela cheia.
 ```powershell
 npm.cmd run desktop   # testa o app sem instalar
 npm.cmd run vendor    # uma vez: copia o Inkscape (vendor/inkscape) e o tracedraw-cli do TraceDraw da Store (vendor/tracedraw); o modelo de IA fica em vendor/models
