@@ -160,6 +160,26 @@ function findTraceDraw() {
   for (const root of roots) { const exe = path.join(root, 'tracedraw-cli.exe'); if (fs.existsSync(exe)) return exe; }
   return null;
 }
+/**
+ * Abrir CDR: o tracedraw-cli gera um PDF com todas as páginas (espaços, "º" e negrito corretos); o editor então abre
+ * as páginas pelo mesmo caminho do PDF. Devolve null se o conversor não existe ou falha (aí vale o Inkscape direto).
+ */
+async function cdrToPdf(bytes) {
+  const tool = findTraceDraw();
+  if (!tool) return null;
+  const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'vectorstudio-cdr-')), input = path.join(dir, 'entrada.cdr'), output = path.join(dir, 'saida.pdf');
+  try {
+    fs.writeFileSync(input, bytes);
+    const run = args => new Promise(resolve => execFile(tool, args, { windowsHide: true, timeout: 180000, maxBuffer: 32 * 1024 * 1024, cwd: dir }, (error, stdout) => resolve({ error, out: String(stdout ?? '') })));
+    const made = await run(['convert', input, output]);
+    if (made.error || !fs.existsSync(output) || fs.statSync(output).size === 0) return null;
+    const info = await run(['info', input]), pages = (info.out.match(/^Page \d+:/gm) ?? []).length;
+    const pdf = fs.readFileSync(output);
+    return { bytes: new Uint8Array(pdf), pages: Math.max(1, pages || pdfPageCount(pdf)) };
+  } catch { return null; }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+ipcMain.handle('vs:cdr-to-pdf', async (_event, request) => { const r = await cdrToPdf(Buffer.from(request?.bytes ?? [])); return r ? { ok: true, ...r } : { ok: false, error: 'O conversor de CDR não conseguiu ler o arquivo.' }; });
 /** Salvar como CDR: o SVG do desenho vira .cdr na versão pedida (7 a 27); o `check` do conversor relê o arquivo. */
 ipcMain.handle('vs:export-cdr', async (_event, request) => {
   const tool = findTraceDraw(), svg = String(request?.svg ?? ''), version = Math.round(Number(request?.version));
@@ -259,6 +279,7 @@ async function readForEditor(file) {
   if (ext === '.dwg') return { kind: 'svg', name, source: ext, content: '', bytes: await convertDwg(fs.readFileSync(file)) };
   // CDR: os bytes vão junto para o editor ler os estilos de texto (peso, alinhamento) gravados no arquivo.
   if (ext === '.pdf') { const bytes = fs.readFileSync(file); return { kind: 'pdf', name, source: ext, content: '', bytes: new Uint8Array(bytes), pages: pdfPageCount(bytes) }; }
+  if (ext === '.cdr') { const bytes = fs.readFileSync(file), pdf = await cdrToPdf(bytes); if (pdf) return { kind: 'pdf', name, source: ext, content: '', bytes: pdf.bytes, pages: pdf.pages }; }
   if (EXTERNAL.includes(ext)) { const bytes = fs.readFileSync(file); return { kind: 'svg', name, source: ext, content: await convertToSvg(bytes, ext), ...(ext === '.cdr' ? { bytes: new Uint8Array(bytes) } : {}) }; }
   throw new Error('Formato não suportado.');
 }

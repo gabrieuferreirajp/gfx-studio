@@ -9,6 +9,8 @@ export interface DesktopBridge {
   fontFile: (family: string, bold: boolean, italic: boolean, weight?: number) => Promise<{ bytes: ArrayBuffer; synthetic: boolean } | null>;
   /** CDR/PDF/AI/EPS → SVG (Inkscape); DWG → DXF (LibreDWG). */
   pdfPageCount?: (bytes: ArrayBuffer | Uint8Array) => Promise<{ ok: true; pages: number } | { ok: false; error: string }>;
+  /** CDR → PDF com todas as páginas (tracedraw-cli); `ok: false` quando o conversor não está disponível. */
+  cdrToPdf?: (bytes: ArrayBuffer | Uint8Array) => Promise<{ ok: true; bytes: Uint8Array; pages: number } | { ok: false; error: string }>;
   convertExternal: (bytes: ArrayBuffer | Uint8Array, name: string, page?: number) => Promise<{ ok: true; svg: string; dxf?: Uint8Array } | { ok: false; error: string }>;
   toggleFullscreen: () => void;
   setFullscreen?: (on: boolean) => void;

@@ -85,8 +85,11 @@ export async function openExternal(file: File, action: 'abrir' | 'importar' = 'a
   if (!desktop) throw new Error(`Para abrir ${kind.toUpperCase()}, use o GFX Studio instalado (o navegador não acessa o conversor).`);
   if (file.size > 300 * 1024 * 1024) throw new Error('Arquivo grande demais (limite de 300 MB).');
   const bytes = await file.arrayBuffer();
-  if (kind === 'pdf') {
-    const r = await pdfDocuments(bytes, name, action);
+  // CDR: o conversor do tracedraw gera um PDF com todas as páginas; sem ele, o Inkscape lê só a primeira página.
+  let pdfBytes: ArrayBuffer | Uint8Array = bytes, pdfPages: number | undefined;
+  if (kind === 'cdr' && desktop.cdrToPdf) { const made = await desktop.cdrToPdf(bytes).catch(() => null); if (made?.ok) { pdfBytes = made.bytes; pdfPages = made.pages; } }
+  if (kind === 'pdf' || pdfPages !== undefined) {
+    const r = await pdfDocuments(pdfBytes, name, action, pdfPages);
     if (!r) return null;
     if (action === 'abrir') return { document: multiPageDocument(r.documents, name, r.pages), warnings: r.warnings };
     // Importar: as páginas escolhidas ficam lado a lado na página atual.
