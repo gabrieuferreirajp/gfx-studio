@@ -174,7 +174,7 @@ export function performCut(objects: VectorObject[], ids: string[], operation: Cu
         const pieces: paper.Path[] = [];
         for (const child of (shape.children as paper.Path[]).map(c => c.clone({ insert: false }) as paper.Path)) {
           const offsets = [...new Set(child.getIntersections(line).map(l => l.offset))].sort((a, b) => b - a);
-          let rest: paper.Path = child;
+          const rest: paper.Path = child;
           for (const off of offsets) { if (off < 1e-6 || off > rest.length - 1e-6) continue; const tail = rest.splitAt(rest.getLocationAt(off)); if (tail) pieces.push(tail); }
           pieces.push(rest);
         }

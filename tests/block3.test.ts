@@ -100,7 +100,7 @@ test('símbolos: converter, inserir, mover, atualizar todas as instâncias e que
   const placed = insertSymbol(made.objects, made.symbol, { x: 300, y: 300 }, uuid);
   near(boundsOf(placed.objects.filter(o => placed.ids.includes(o.id))).x, 280);
   // Mover a segunda instância compõe a matriz do vínculo.
-  let objects = applyMatrix(placed.objects, placed.ids, translate(5, 0));
+  const objects = applyMatrix(placed.objects, placed.ids, translate(5, 0));
   let doc: VectorDocument = { ...createDocument(), symbols: [made.symbol], objects };
   assert.equal(instancesOf(objects, made.symbol.id).size, 2);
   // Editar a primeira instância (cor) e atualizar o símbolo: a outra instância recebe a cor, no próprio lugar.
