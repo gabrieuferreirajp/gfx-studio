@@ -24,7 +24,18 @@ export function encode(p: Pixels, jpeg: boolean): string {
   const canvas = window.document.createElement('canvas'); canvas.width = p.width; canvas.height = p.height;
   canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(p.data), p.width, p.height), 0, 0);
   let src = canvas.toDataURL(jpeg ? 'image/jpeg' : 'image/png', 0.92);
-  if (src.length > MAX_FILE_BYTES * 0.7) src = canvas.toDataURL('image/jpeg', 0.85);
+  if (src.length > MAX_FILE_BYTES * 0.7) {
+    // JPEG não tem transparência (o fundo ficaria preto): com transparência, continua PNG e reduz a resolução até caber.
+    let transparent = false; for (let i = 3; i < p.data.length; i += 4) if (p.data[i] < 255) { transparent = true; break; }
+    if (!transparent) src = canvas.toDataURL('image/jpeg', 0.85);
+    else {
+      let current = canvas;
+      while (src.length > MAX_FILE_BYTES * 0.7 && Math.min(current.width, current.height) > 64) {
+        const smaller = window.document.createElement('canvas'); smaller.width = Math.max(1, Math.round(current.width * 0.8)); smaller.height = Math.max(1, Math.round(current.height * 0.8));
+        smaller.getContext('2d')!.drawImage(current, 0, 0, smaller.width, smaller.height); current = smaller; src = current.toDataURL('image/png');
+      }
+    }
+  }
   if (src.length > MAX_FILE_BYTES * 0.7) throw new Error('O bitmap resultante passa do limite do projeto (10 MB). Reamostre para menos DPI.');
   return src;
 }
