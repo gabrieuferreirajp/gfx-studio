@@ -414,3 +414,135 @@ export function reduceNodes(path: EditablePath, tolerance: number, only?: number
   });
   return { path: removed ? fromContours(parts) : path, removed };
 }
+
+// ---------- Ferramenta Forma completa (como no TraceDraw/CorelDRAW) ----------
+/**
+ * Trecho de cada nó marcado: o que chega ao nó (no 1º nó de um contorno fechado, o trecho de fechamento);
+ * no 1º nó de um contorno aberto, que não recebe trecho, vale o que sai dele.
+ */
+export function segmentsOfNodes(path: EditablePath, indexes: number[]): number[] {
+  const out = new Set<number>();
+  for (const i of indexes) {
+    if (!path.nodes[i]) continue;
+    const c = nodeContour(path, i);
+    const prev = i > c.start ? i - 1 : c.closed ? c.end - 1 : c.end - c.start > 1 ? i : -1;
+    if (prev >= 0 && segmentPoints(path, prev)) out.add(prev);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+/** Para linha / Para curva nos trechos dos nós marcados. */
+export const segmentsToLine = (path: EditablePath, indexes: number[]) => segmentsOfNodes(path, indexes).reduce((p, s) => segmentToLine(p, s), path);
+export const segmentsToCurve = (path: EditablePath, indexes: number[]) => segmentsOfNodes(path, indexes).reduce((p, s) => segmentToCurve(p, s), path);
+/**
+ * Adicionar nós (+): um nó no meio do trecho de cada nó marcado. Devolve também a nova marcação
+ * (os nós marcados continuam marcados, mais os novos), para que cada toque divida os trechos de novo.
+ */
+export function addNodesAt(path: EditablePath, indexes: number[]): { path: EditablePath; selection: number[] } {
+  let result = path, selection = [...new Set(indexes)];
+  for (const s of segmentsOfNodes(path, indexes).reverse()) {
+    if (result.nodes.length >= 9998) break;
+    result = insertNode(result, s);
+    selection = [...selection.map(i => i > s ? i + 1 : i), s + 1];
+  }
+  return { path: result, selection: selection.sort((a, b) => a - b) };
+}
+/**
+ * Inverter direção: o sentido dos contornos dos nós marcados (sem marcação, de todos) é invertido; num contorno
+ * fechado o 1º nó continua o mesmo. Devolve o mapa índice antigo → novo, para manter a marcação.
+ */
+export function reverseDirection(path: EditablePath, indexes: number[] = []): { path: EditablePath; map: number[] } {
+  const cs = contoursOf(path), parts = partsOf(path), map = path.nodes.map((_, i) => i);
+  cs.forEach((c, k) => {
+    if (indexes.length && !indexes.some(i => i >= c.start && i < c.end)) return;
+    const nodes = parts[k].nodes, n = nodes.length;
+    parts[k].nodes = c.closed ? [nodes[0], ...nodes.slice(1).reverse()].map(x => ({ ...x, incoming: x.outgoing, outgoing: x.incoming })) : reversed(nodes);
+    parts[k].nodes.forEach(x => { if (!x.incoming) delete x.incoming; if (!x.outgoing) delete x.outgoing; });
+    for (let j = 0; j < n; j++) map[c.start + j] = c.start + (c.closed ? (j ? n - j : 0) : n - 1 - j);
+  });
+  return { path: fromContours(parts), map };
+}
+/**
+ * Estender curva para fechar: duas pontas soltas ligadas por uma reta. Pontas do mesmo contorno fecham a curva;
+ * de contornos diferentes, viram um contorno só (os nós continuam onde estão).
+ */
+export function extendToClose(path: EditablePath, a: number, b: number): EditablePath | null {
+  if (a === b || !isEnd(path, a) || !isEnd(path, b)) return null;
+  const parts = partsOf(path), cs = contoursOf(path), ka = cs.findIndex(c => a >= c.start && a < c.end), kb = cs.findIndex(c => b >= c.start && b < c.end);
+  if (ka === kb) {
+    if (parts[ka].nodes.length < 3) return null;
+    const nodes = parts[ka].nodes; delete nodes[0].incoming; delete nodes[nodes.length - 1].outgoing;
+    parts[ka] = { nodes, closed: true };
+    return fromContours(parts);
+  }
+  let A = parts[ka].nodes, B = parts[kb].nodes;
+  if (a === cs[ka].start) A = reversed(A);
+  if (b !== cs[kb].start) B = reversed(B);
+  const last = { ...A[A.length - 1] }, first = { ...B[0] }; delete last.outgoing; delete first.incoming;
+  return fromContours([{ nodes: [...A.slice(0, -1), last, first, ...B.slice(1)], closed: false }, ...parts.filter((_, i) => i !== ka && i !== kb)]);
+}
+/** Aplica uma matriz afim [a b c d e f] só aos nós marcados (e às alças deles). */
+export function transformNodes(path: EditablePath, indexes: number[], m: [number, number, number, number, number, number]): EditablePath {
+  const pick = new Set(indexes), t = (p: Point) => ({ x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] });
+  return { ...path, nodes: path.nodes.map((n, i) => {
+    if (!pick.has(i)) return n;
+    const r: EditableNode = { ...n, ...t(n) };
+    if (n.incoming) r.incoming = t(n.incoming);
+    if (n.outgoing) r.outgoing = t(n.outgoing);
+    return r;
+  }) };
+}
+/** Caixa que envolve os nós marcados (sem as alças). */
+export function nodesBounds(path: EditablePath, indexes: number[]) {
+  const list = indexes.map(i => path.nodes[i]).filter(Boolean);
+  if (!list.length) return null;
+  const xs = list.map(n => n.x), ys = list.map(n => n.y), x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+/**
+ * Modo elástico: cada nó marcado anda `1 − 0,5·d/dmáx` do arraste, sendo `d` a distância até o nó arrastado
+ * (que anda inteiro) e `dmáx` a maior dessas distâncias (o mais longe anda a metade).
+ */
+export function elasticMove(path: EditablePath, indexes: number[], primary: number, delta: Point): EditablePath {
+  const p = path.nodes[primary];
+  if (!p) return path;
+  const d = indexes.map(i => path.nodes[i] ? distance(path.nodes[i], p) : 0), max = Math.max(0, ...d);
+  let result = path;
+  indexes.forEach((i, k) => { const w = max > 1e-12 ? 1 - 0.5 * d[k] / max : 1; result = moveNodes(result, [i], { x: delta.x * w, y: delta.y * w }); });
+  return result;
+}
+/** Área com sinal (eixo y para baixo: positiva = sentido horário na tela). */
+function signedArea(nodes: EditableNode[]) { let s = 0; for (let i = 0; i < nodes.length; i++) { const a = nodes[i], b = nodes[(i + 1) % nodes.length]; s += a.x * b.y - b.x * a.y; } return s / 2; }
+/**
+ * Bojo: os trechos dos nós marcados viram arcos entre os mesmos dois nós. 100% = um quarto de círculo (um quadrado
+ * com bojo 100% em todos os lados vira o círculo que passa pelos cantos); negativo curva para dentro; 0% deixa reto.
+ * Em contorno fechado o arco vai para fora; em aberto, para a esquerda do sentido da curva.
+ */
+export function bulgeSegments(path: EditablePath, indexes: number[], percent: number): EditablePath {
+  const amount = Math.max(-100, Math.min(100, percent)) / 100, segments = segmentsOfNodes(path, indexes);
+  if (!segments.length) return path;
+  if (Math.abs(amount) < 1e-9) return segments.reduce((p, s) => segmentToLine(p, s), path);
+  const nodes = path.nodes.map(n => ({ ...n })), theta = Math.abs(amount) * Math.PI / 2;
+  for (const s of segments) {
+    const c = nodeContour(path, s), j = nextIndex(path, s), a = nodes[s], b = nodes[j];
+    const chord = distance(a, b);
+    if (chord < 1e-9) continue;
+    const u = { x: (b.x - a.x) / chord, y: (b.y - a.y) / chord };
+    // Esquerda do sentido na tela (y para baixo) = (u.y, −u.x); contorno fechado em sentido horário: fora = esquerda.
+    let side = c.closed && c.end - c.start > 2 && signedArea(path.nodes.slice(c.start, c.end)) < 0 ? -1 : 1;
+    side *= Math.sign(amount);
+    const nrm = { x: u.y * side, y: -u.x * side }, R = chord / (2 * Math.sin(theta / 2)), k = 4 / 3 * Math.tan(theta / 4) * R;
+    const cs = Math.cos(theta / 2), sn = Math.sin(theta / 2);
+    a.outgoing = { x: a.x + (u.x * cs + nrm.x * sn) * k, y: a.y + (u.y * cs + nrm.y * sn) * k };
+    b.incoming = { x: b.x + (-u.x * cs + nrm.x * sn) * k, y: b.y + (-u.y * cs + nrm.y * sn) * k };
+  }
+  return { ...path, nodes };
+}
+/** Tab / Shift+Tab: o nó seguinte ou o anterior da curva, dando a volta. Home/End: o primeiro ou o último. */
+export function stepNode(path: EditablePath, current: number | null, step: 'next' | 'previous' | 'first' | 'last'): number | null {
+  const n = path.nodes.length;
+  if (!n) return null;
+  if (step === 'first') return 0;
+  if (step === 'last') return n - 1;
+  if (current === null || current < 0 || current >= n) return step === 'next' ? 0 : n - 1;
+  return step === 'next' ? (current + 1) % n : (current - 1 + n) % n;
+}
