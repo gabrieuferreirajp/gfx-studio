@@ -12,7 +12,7 @@ import type { VectorObject } from '../document/model';
 
 /** Bitmaps › Modo › Preto e branco (1 bit): pontilhados para gravação a laser, com prévia antes e depois. */
 export const openOneBit = () => window.dispatchEvent(new CustomEvent('vectorstudio:onebit'));
-const SAMPLE = 220;
+const SAMPLE = 180;
 /** Tamanho em pixels em que a conversão acontece e a resolução correspondente (com ou sem reamostrar). */
 function workSize(image: VectorObject, natural: { width: number; height: number }, resample: boolean, dpi: number) {
   const m = matrixOf(image), scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1, docW = image.width * scale, docH = image.height * scale;
