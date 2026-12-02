@@ -3,7 +3,7 @@ import {openBlur} from './BlurDialog';
 import {noiseLabels,noiseOrder,instantNoises} from '../bitmap/noiseFilters';
 import {openNoise} from './NoiseDialog';
 import {useMaskCommands} from '../components/useMaskBrush';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {useEditor,type ClipCommand,type ObjectCommand} from '../state/EditorContext';
 import {useWorkspace} from './WorkspaceContext';
 import {panelIds,panelNames} from './layout';
@@ -38,11 +38,13 @@ export function MenuBar({print,open,save,saveAs,newDocument,importImage,exportFi
  const editor=useEditor(),masks=useMaskCommands(),workspace=useWorkspace(),[active,setActive]=useState<string|null>(null),[sub,setSubState]=useState<string|null>(null),[subPos,setSubPos]=useState({x:0,y:0}),root=useRef<HTMLElement>(null);
  useEffect(()=>{const close=(e:Event)=>{if(!root.current?.contains(e.target as Node))setActive(null);};window.addEventListener('pointerdown',close);window.addEventListener('blur',close);return()=>{window.removeEventListener('pointerdown',close);window.removeEventListener('blur',close);};},[]);
  const {document:doc,selectedIds,clipEdit}=editor;
- const selected=selectedIds.length>0,selectedImage=doc.objects.some(o=>o.type==='image'&&selectedIds.includes(o.id));
- const frame=doc.objects.find(o=>selectedIds.includes(o.id)&&doc.objects.some(c=>c.clipParent===o.id));
+ // Calculado uma vez por documento/seleção (antes: buscas n² a cada render e um erro de Modelar por item do menu).
+ const {selectedImage,frame,shapingError}=useMemo(()=>{const chosen=new Set(selectedIds),frames=new Set(doc.objects.map(o=>o.clipParent));
+  return {selectedImage:doc.objects.some(o=>o.type==='image'&&chosen.has(o.id)),frame:doc.objects.find(o=>chosen.has(o.id)&&frames.has(o.id)),shapingError:booleanSelectionError(doc.objects,selectedIds)};},[doc.objects,selectedIds]);
+ const selected=selectedIds.length>0;
  const command=(label:string,action:ObjectCommand,key?:string):Item=>({label,key,disabled:!selected,run:()=>editor.objectCommand(action)});
  const clip=(label:string,action:ClipCommand,disabled:boolean):Item=>({label,disabled,run:()=>editor.clipCommand(action)});
- const shaping=(op:BooleanOperation):Item=>({label:`Modelar › ${booleanLabels[op]}`,disabled:!!booleanSelectionError(doc.objects,selectedIds)||editor.booleanBusy,run:()=>void editor.booleanCommand(op)});
+ const shaping=(op:BooleanOperation):Item=>({label:`Modelar › ${booleanLabels[op]}`,disabled:!!shapingError||editor.booleanBusy,run:()=>void editor.booleanCommand(op)});
  const transform=(label:string,tab:TransformTab,key?:string):Item=>({label:`Transformações › ${label}`,key,run:()=>openTransform(tab)});
  const distribute=(d:Distribution):Item=>({label:`Distribuir › ${distributionLabels[d]}`,disabled:selectedIds.length<3,run:()=>editor.objectCommand(d)});
  const palette=(mode:'rgb'|'cmyk'):Item=>({label:`Paleta padrão ${mode.toUpperCase()}`,checked:workspace.layout.paletteMode===mode,run:()=>workspace.setLayout(s=>({...s,paletteMode:mode,panels:{...s.panels,palette:{...s.panels.palette,visible:true}}}))});

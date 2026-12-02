@@ -6,7 +6,7 @@ import type { Bounds, Matrix } from '../geometry/objectTransforms';
 import { identity, inverse, matrixOf, multiply, selectionIds, transformPoint, translate } from '../geometry/objectTransforms';
 import { bitmapEnvelopeMap, perspectiveSides, renderWarp, restoreWarp, storeWarp } from '../bitmap/bitmapEnvelope';
 import { worldCommands } from '../geometry/worldGeometry';
-import { canDeform, deformError, deformSources, withWorldGeometry, type EnvelopePreset } from '../geometry/deform';
+import { canDeform, deformableIds, deformError, deformSources, withWorldGeometry, type EnvelopePreset } from '../geometry/deform';
 import { addEnvelopeNode, applyEnvelope, commandSpace, deleteEnvelopeNode, envelopeFromShape, fitEnvelope, mapEnvelopeCommands, moveEnvelopeHandle, moveEnvelopeNodes, nearestOnEnvelope, presetEnvelope, rectEnvelope, segment, setNodeSmooth, setSegmentKind, signature, transformEnvelope, type EnvelopeShape } from '../geometry/envelope';
 
 /** Opções da barra de propriedades do Envelope (modo, mapeamento, manter linhas) e nós escolhidos. */
@@ -45,7 +45,7 @@ const validEnvelope = (o: VectorObject) => o.type === 'path' && !!o.envelope && 
 
 /** Bitmap (sem recorte) sozinho na seleção: envelope com perspectiva sobre a imagem. */
 function imageTarget(objects: VectorObject[], selected: string[]) {
-  const chosen = objects.filter(o => selected.includes(o.id) && !o.locked);
+  const ids = new Set(selected), chosen = objects.filter(o => ids.has(o.id) && !o.locked);
   return chosen.length === 1 && chosen[0].type === 'image' && chosen[0].src && !chosen[0].crop ? chosen[0] : null;
 }
 function buildImage(o: VectorObject): Session {
@@ -82,7 +82,7 @@ export function useEnvelopeTool() {
   const active = tool === 'envelope', opts = useEnvelopeSettings();
   const session = useRef<Session | null>(null), drag = useRef<Drag | null>(null), chosen = useRef<number[]>([]), lastEdge = useRef(0), [, redraw] = useState(0);
   const objects = document.objects;
-  const deformable = selectedIds.filter(id => objects.some(o => o.id === id && canDeform(o) && !o.locked));
+  const deformable = active ? deformableIds(objects, selectedIds) : [];
   const imageId = imageTarget(objects, selectedIds)?.id;
   const valid = (s: Session | null) => !!s && s.image ? s.ids[0] === imageId && print(objects.find(o => o.id === imageId)) === s.produced.get(s.ids[0]) : !!s && !imageId && s.ids.length === deformable.length && deformable.every(id => s.sources.has(id)) && s.ids.every(id => print(objects.find(o => o.id === id)) === s.produced.get(id));
   if (active && !drag.current && !valid(session.current)) {

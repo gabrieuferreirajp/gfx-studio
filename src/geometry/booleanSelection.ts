@@ -23,7 +23,7 @@ export function adoptClipContents(objects:VectorObject[], replaced:Map<string,st
   return objects.filter(o=>!owner.has(o.id)).flatMap(o=>moved.has(o.id)?[unlocked.has(o.id)?{...o,clipUnlocked:true}:o,...moved.get(o.id)!]:[o]);
 }
 export function booleanSelectionError(objects:VectorObject[], all:string[]):string | null {
-  const ids=booleanOperandIds(objects,all),selected=objects.filter(o=>ids.includes(o.id));
+  const ids=booleanOperandIds(objects,all),chosen=new Set(ids),selected=objects.filter(o=>chosen.has(o.id));
   if(selected.length<2)return 'Selecione duas ou mais formas fechadas com Shift + clique.';
   if(selected.length>64)return 'Limite de 64 formas por operação.';
   if(selected.some(o=>o.type==='text'||o.type==='image'||o.clipParent!==undefined||(o.type==='path'&&(!o.commands?.length||splitContours(o.commands).some(c=>c.at(-1)?.type!=='Z')))))return 'Use retângulos, elipses ou caminhos fechados (quadros PowerClip também); textos, bitmaps, objetos dentro de PowerClip e caminhos abertos não são aceitos.';
@@ -37,10 +37,10 @@ export function booleanSelectionError(objects:VectorObject[], all:string[]):stri
  * null quando a seleção pega parte de grupos diferentes (o resultado não teria um lugar coerente).
  */
 export function booleanGroupPath(objects:VectorObject[], ids:string[]):string[]|null {
-  const selected=objects.filter(o=>ids.includes(o.id));
+  const chosen=new Set(ids),selected=objects.filter(o=>chosen.has(o.id));
   let prefix=selected[0]?.groupPath??[];
   for(const o of selected){const path=o.groupPath??[];let i=0;while(i<prefix.length&&prefix[i]===path[i])i++;prefix=prefix.slice(0,i);}
-  const full=(group:string)=>objects.filter(o=>o.groupPath?.includes(group)).every(o=>ids.includes(o.id));
+  const full=(group:string)=>objects.every(o=>!o.groupPath?.includes(group)||chosen.has(o.id));
   while(prefix.length&&full(prefix.at(-1)!))prefix=prefix.slice(0,-1);
   for(const o of selected)for(const group of (o.groupPath??[]).slice(prefix.length))if(!full(group))return null;
   return prefix;

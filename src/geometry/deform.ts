@@ -167,6 +167,8 @@ export function presetHandles(b: Bounds, preset: EnvelopePreset): EnvelopeHandle
 }
 /** Objetos aceitos por envelope, perspectiva e distorção (textos e bitmaps precisam de Ctrl+Q antes). */
 export const canDeform = (o: VectorObject) => o.type === 'rectangle' || o.type === 'ellipse' || o.type === 'path';
+/** Ids selecionados que podem ser deformados (na ordem da seleção), com um mapa em vez de procurar na lista para cada id. */
+export function deformableIds(objects: VectorObject[], ids: string[]): string[] { const byId = new Map(objects.map(o => [o.id, o])); return ids.filter(id => { const o = byId.get(id); return !!o && canDeform(o) && !o.locked; }); }
 export function deformError(objects: VectorObject[], ids: string[]): string | null {
   const selected = objects.filter(o => ids.includes(o.id) && !o.locked);
   if (!selected.length) return 'Selecione um objeto.';

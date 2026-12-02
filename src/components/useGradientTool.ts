@@ -11,8 +11,9 @@ type Drag = { pointerId: number; kind: 'start' | 'end' | 'create'; id: string; f
 export function useGradientTool() {
   const { document, selectedIds, tool, chooseObject, select, dispatch, beginEdit, commitEdit, viewport, setMessage } = useEditor();
   const drag = useRef<Drag | null>(null);
-  const roots = selectedIds.filter(id => { const o = document.objects.find(x => x.id === id); return !!o && (!o.clipParent || !selectedIds.includes(o.clipParent)); });
-  const target = tool === 'transparency' && roots.length === 1 ? document.objects.find(o => o.id === roots[0]) : undefined;
+  const byId = tool === 'transparency' && selectedIds.length ? new Map(document.objects.map(o => [o.id, o])) : null, chosen = new Set(selectedIds);
+  const roots = byId ? selectedIds.filter(id => { const o = byId.get(id); return !!o && (!o.clipParent || !chosen.has(o.clipParent)); }) : [];
+  const target = roots.length === 1 ? byId!.get(roots[0]) : undefined;
   function down(element: Element, p: Point, pointerId: number, id: string | null, shift: boolean) {
     const handle = element.closest('[data-gradient-handle]')?.getAttribute('data-gradient-handle') as 'start' | 'end' | undefined;
     if (handle && target?.transparencyGradient) { beginEdit(); drag.current = { pointerId, kind: handle, id: target.id, from: p, started: true }; return true; }

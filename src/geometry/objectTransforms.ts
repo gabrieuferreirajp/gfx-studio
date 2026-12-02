@@ -85,9 +85,13 @@ export function clipRoot(objects: VectorObject[], o: VectorObject): VectorObject
 }
 /** Conteúdo travado de quadros PowerClip, recursivamente. */
 export function clipContents(objects: VectorObject[], ids: string[]): string[] {
-  const result=new Set(ids);
-  for(let changed=true;changed;){changed=false;for(const o of objects)if(o.clipParent&&!result.has(o.id)&&result.has(o.clipParent)&&!objects.find(p=>p.id===o.clipParent)?.clipUnlocked){result.add(o.id);changed=true;}}
-  return [...result];
+  // Fila sobre um mapa quadro → conteúdo (antes eram várias passadas com find: n² com milhares de objetos).
+  const result=new Set(ids),kids=new Map<string,string[]>(),unlocked=new Set<string>();
+  for(const o of objects){if(o.clipUnlocked)unlocked.add(o.id);if(o.clipParent){const list=kids.get(o.clipParent);if(list)list.push(o.id);else kids.set(o.clipParent,[o.id]);}}
+  if(!kids.size)return [...result];
+  const queue=[...result],added=new Set<string>();
+  for(let i=0;i<queue.length;i++){if(unlocked.has(queue[i]))continue;for(const id of kids.get(queue[i])??[])if(!result.has(id)){result.add(id);added.add(id);queue.push(id);}}
+  return [...new Set(ids),...objects.filter(o=>added.has(o.id)).map(o=>o.id)];
 }
 const unitKey=(objects: VectorObject[], o: VectorObject)=>{const root=clipRoot(objects,o);return root.groupPath?.[0]??root.id;};
 export function selectionIds(objects: VectorObject[], id: string): string[] {
@@ -95,6 +99,13 @@ export function selectionIds(objects: VectorObject[], id: string): string[] {
   if (!found) return [];
   const o=clipRoot(objects,found), group=o.groupPath?.[0];
   return clipContents(objects,group?objects.filter(o=>o.groupPath?.[0]===group).map(o=>o.id):[o.id]);
+}
+/** Quantas unidades de seleção (grupo externo ou quadro PowerClip raiz) há entre os ids: o mesmo que contar os selectionIds(...)[0] distintos, sem n². */
+export function selectionUnitCount(objects: VectorObject[], ids: string[]): number {
+  const byId=new Map<string,VectorObject>(),keys=new Set<string>();
+  for(const o of objects)if(!byId.has(o.id))byId.set(o.id,o);
+  for(const id of ids){let o=byId.get(id);if(!o)continue;for(let depth=0;o.clipParent&&depth<32;depth++){const parent=byId.get(o.clipParent);if(!parent)break;o=parent;}keys.add(o.groupPath?.[0]??o.id);}
+  return keys.size;
 }
 export function toggleSelection(objects: VectorObject[], current: string[], id: string, shift: boolean): string[] {
   const unit=selectionIds(objects,id);

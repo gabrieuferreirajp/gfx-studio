@@ -31,7 +31,7 @@ export function ZoomControls() {
   const to = (percent: number) => { const r = area(); if (r && percent > 0) setViewport(v => zoomAt(v, r.width / 2, r.height / 2, percent / 100)); };
   const fit = (b: Bounds | null, axis: 'both' | 'width' | 'height' = 'both') => { const r = area(); if (r && b) { finishEditing(); setViewport(fitBounds(r.width, r.height, b, axis)); } };
   const visible = visibleRoots(document);
-  const selected = document.objects.filter(o => clipContents(document.objects, selectedIds).includes(o.id));
+  const chosen = selectedIds.length ? new Set(clipContents(document.objects, selectedIds)) : null, selected = chosen ? document.objects.filter(o => chosen.has(o.id)) : [];
   const page = { x: 0, y: 0, width: document.artboard.width, height: document.artboard.height };
   const button = (label: string, Icon: typeof ZoomIn, run: () => void, disabled = false) => <button type="button" className="command-icon" aria-label={label} title={label} disabled={disabled} onClick={run}><Icon size={17} /></button>;
   return <span className="tool-options zoom-controls">

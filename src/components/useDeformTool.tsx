@@ -5,7 +5,7 @@ import type { PathCommand, VectorObject } from '../document/model';
 import type { Point } from '../geometry/pathGeometry';
 import type { Bounds } from '../geometry/objectTransforms';
 import { selectionIds } from '../geometry/objectTransforms';
-import { canDeform, boxQuad, deformError, deformObjects, deformSources, mapPath, perspectiveMap, validQuad, type Quad } from '../geometry/deform';
+import { deformableIds, boxQuad, deformError, deformObjects, deformSources, mapPath, perspectiveMap, validQuad, type Quad } from '../geometry/deform';
 import { useEnvelopeTool, type Modifiers } from './useEnvelopeTool';
 
 /** Sessão: geometria original e alças; vale enquanto os objetos são os que a própria ferramenta produziu. */
@@ -26,7 +26,7 @@ export function useDeformTool(): { active: boolean; down: (target: Element, p: P
   const session = useRef<Session | null>(null), drag = useRef<Drag | null>(null), [, redraw] = useState(0);
   const objects = document.objects;
   // A sessão é refeita quando a seleção ou os objetos mudam por fora (outra ferramenta, Desfazer…).
-  const deformable = selectedIds.filter(id => objects.some(o => o.id === id && canDeform(o) && !o.locked));
+  const deformable = mode ? deformableIds(objects, selectedIds) : [];
   const valid = (s: Session | null) => !!s && s.mode === mode && s.ids.length === deformable.length && deformable.every(id => s.sources.has(id)) && s.ids.every(id => print(objects.find(o => o.id === id)) === s.produced.get(id));
   if (mode && !valid(session.current)) {
     const found = deformSources(objects, selectedIds);
