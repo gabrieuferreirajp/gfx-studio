@@ -69,7 +69,7 @@ export function ColorPalette(){
 export function DocumentPalette(){
  const {document,selectedIds,dispatch,commitEdit}=useEditor(),paint=usePaint();
  const palette=document.palette??[];
- const selectionColors=[...new Set(document.objects.filter(o=>selectedIds.includes(o.id)).flatMap(o=>[o.fill,o.stroke??'none']).filter(c=>/^#[0-9a-f]{6}$/i.test(c)).map(c=>c.toLowerCase()))].filter(c=>!palette.includes(c));
+ const chosen=new Set(selectedIds),selectionColors=[...new Set(document.objects.filter(o=>chosen.has(o.id)).flatMap(o=>[o.fill,o.stroke??'none']).filter(c=>/^#[0-9a-f]{6}$/i.test(c)).map(c=>c.toLowerCase()))].filter(c=>!palette.includes(c));
  const set=(next:string[])=>{finishEditing();commitEdit();dispatch({type:'set-palette',palette:next});};
  const name=(c:string)=>{const [C,M,Y,K]=hexToCmyk(c);return `${c.toUpperCase()} (C${C} M${M} Y${Y} K${K})`;};
  return <div className="document-palette" aria-label="Paleta do documento">

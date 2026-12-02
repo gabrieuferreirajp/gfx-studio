@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDocument, createObject, type VectorObject } from '../src/document/model.ts';
 import { createHistory, fingerprint, historyReducer as reduce, isDirty, sameDocument } from '../src/state/history.ts';
-import { clipContents, selectionIds, selectionUnitCount } from '../src/geometry/objectTransforms.ts';
+import { clipContents, selectedRoots, selectionIds, selectionUnitCount, selectionUnits } from '../src/geometry/objectTransforms.ts';
 import { booleanSelectionError } from '../src/geometry/booleanSelection.ts';
 import { contentsByFrame, directContents } from '../src/geometry/powerClip.ts';
 import { worldCommands, worldPathData } from '../src/geometry/worldGeometry.ts';
@@ -30,6 +30,17 @@ test('selectionUnitCount conta as mesmas unidades que selectionIds', () => {
   assert.equal(selectionUnitCount(objects, ids), 3);
   assert.equal(selectionUnitCount(objects, ['c', 'q']), 1);
   assert.equal(selectionUnitCount(objects, ['nao-existe']), 0);
+});
+
+test('selectionUnits e selectedRoots dão o mesmo resultado que selectionIds e o filtro antigo', () => {
+  const objects = [box('q', { groupPath: ['G'] }), box('c', { clipParent: 'q' }), box('g1', { groupPath: ['G'] }), box('s'), box('d', { clipParent: 'c' }), box('u', { clipUnlocked: true }), box('uc', { clipParent: 'u' })];
+  const units = selectionUnits(objects);
+  for (const o of objects) assert.deepEqual(units.unit(o.id), selectionIds(objects, o.id), o.id);
+  assert.deepEqual(units.unit('nada'), []);
+  for (const ids of [['q', 'c'], ['c', 'd', 's'], ['u', 'uc'], []]) {
+    assert.deepEqual(units.contents(ids), clipContents(objects, ids));
+    assert.deepEqual(selectedRoots(objects, ids), objects.filter(o => ids.includes(o.id) && (!o.clipParent || !ids.includes(o.clipParent))));
+  }
 });
 
 test('seleção com milhares de objetos é calculada em tempo linear', () => {

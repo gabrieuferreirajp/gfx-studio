@@ -2,7 +2,7 @@ import { LevelSlider } from './LevelSlider';
 import { useRef, useState } from 'react';
 import { FlipHorizontal2, FlipVertical2 } from 'lucide-react';
 import { useEditor } from '../state/EditorContext';
-import { applyMatrix, around, boundsOf, clipContents, corelAngle, matrixOf, rotation, transformPoint } from '../geometry/objectTransforms';
+import { applyMatrix, around, boundsOf, clipContents, corelAngle, matrixOf, rotation, selectedRoots, transformPoint } from '../geometry/objectTransforms';
 import { defaultGradient, hasTransparency, opacityFromTransparency, setTransparency, transparencyOf, type BlendMode } from '../document/transparency';
 import { BlendModeMenu } from './BlendModeMenu';
 import { finishEditing } from '../state/useProjectFiles';
@@ -11,8 +11,8 @@ import { finishEditing } from '../state/useProjectFiles';
 export function TransparencyControls({ compact = false }: { compact?: boolean }) {
   const { document, selectedIds, dispatch, beginEdit, commitEdit } = useEditor();
   // Um quadro PowerClip leva o conteúdo junto: só os objetos de topo recebem a transparência.
-  const ids = selectedIds.filter(id => { const o = document.objects.find(x => x.id === id); return !!o && (!o.clipParent || !selectedIds.includes(o.clipParent)); });
-  const selected = document.objects.filter(o => ids.includes(o.id));
+  const roots = selectedRoots(document.objects, selectedIds), byId = new Map(roots.map(o => [o.id, o]));
+  const ids = selectedIds.filter(id => byId.has(id)), selected = roots;
   if (!selected.length) return compact ? <span className="context-page">Clique em um objeto para aplicar transparência</span> : null;
   const first = selected[0], active = selected.some(hasTransparency), percent = transparencyOf(first), mode: BlendMode = first.blendMode ?? 'normal';
   const apply = (value: Parameters<typeof setTransparency>[2]) => dispatch({ type: 'set-objects', objects: setTransparency(document.objects, ids, value) });
@@ -46,7 +46,7 @@ export function TransparencyControls({ compact = false }: { compact?: boolean })
 export function RotationControls({ compact = false }: { compact?: boolean }) {
   const { document, selectedIds, dispatch, objectCommand } = useEditor();
   const [multi, setMulti] = useState(''), previous = useRef(0);
-  const ids = clipContents(document.objects, selectedIds), roots = document.objects.filter(o => selectedIds.includes(o.id) && (!o.clipParent || !selectedIds.includes(o.clipParent)));
+  const ids = clipContents(document.objects, selectedIds), roots = selectedRoots(document.objects, selectedIds);
   if (!roots.length) return null;
   const single = roots.length === 1 ? roots[0] : null;
   const value = single ? Number(corelAngle(single).toFixed(1)) : multi;

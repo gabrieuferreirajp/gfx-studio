@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, Crosshair, AlignHorizontalDistributeStart, AlignHorizontalDistributeCenter, AlignHorizontalDistributeEnd, AlignHorizontalSpaceAround, AlignVerticalDistributeStart, AlignVerticalDistributeCenter, AlignVerticalDistributeEnd, AlignVerticalSpaceAround, FlipHorizontal2, FlipVertical2, X } from 'lucide-react';
 import { useEditor, type ObjectCommand } from '../state/EditorContext';
-import { boundsOf, distributionLabels, type Distribution } from '../geometry/objectTransforms';
+import { boundsOf, distributionLabels, selectedRoots, type Distribution } from '../geometry/objectTransforms';
 import { anchorPoint, transformationMatrix, transformTabs, type Anchor, type TransformParams, type TransformTab } from '../geometry/transformations';
 import { fromUnit, toUnit, unitDefinitions, unitStep } from '../document/units';
 import { finishEditing } from '../state/useProjectFiles';
@@ -18,7 +18,7 @@ export function TransformDialog() {
   const ref = useRef<HTMLDialogElement>(null), [open, setOpen] = useState(false);
   const [p, setP] = useState<TransformParams>(initial), [copies, setCopies] = useState(0), [proportional, setProportional] = useState(true);
   const unit = document.unit ?? 'px', u = unitDefinitions[unit].short, step = unitStep(unit);
-  const bounds = useMemo(() => { const sel = document.objects.filter(o => selectedIds.includes(o.id) && (!o.clipParent || !selectedIds.includes(o.clipParent))); return sel.length ? boundsOf(sel) : null; }, [document.objects, selectedIds]);
+  const bounds = useMemo(() => { const sel = selectedRoots(document.objects, selectedIds); return sel.length ? boundsOf(sel) : null; }, [document.objects, selectedIds]);
   useEffect(() => { const show = (e: Event) => { setP(s => ({ ...s, tab: (e as CustomEvent<TransformTab>).detail })); setOpen(true); }; window.addEventListener('vectorstudio:transform', show); return () => window.removeEventListener('vectorstudio:transform', show); }, []);
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.show(); if (!open && d.open) d.close(); }, [open]);
   // Posição absoluta e Tamanho mostram os valores atuais da seleção (como o CorelDRAW).

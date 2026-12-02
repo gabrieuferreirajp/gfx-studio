@@ -8,7 +8,7 @@ import type { Point } from './pathGeometry.ts';
  */
 export interface RepeatStep { matrix: Matrix; center: Point; duplicate: boolean }
 export interface RepeatState { step: RepeatStep | null; copy: { ids: string[]; matrix: Matrix; center: Point } | null }
-const top = (objects: VectorObject[], ids: string[]) => objects.filter(o => ids.includes(o.id) && (!o.clipParent || !ids.includes(o.clipParent)));
+const top = (objects: VectorObject[], ids: string[]) => { const set = new Set(ids); return objects.filter(o => set.has(o.id) && (!o.clipParent || !set.has(o.clipParent))); };
 export function selectionCenter(objects: VectorObject[], ids: string[]): Point {
   const b = boundsOf(top(objects, ids));
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };

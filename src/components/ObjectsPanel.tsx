@@ -38,7 +38,7 @@ const layerName = (o: VectorObject) => o.type === 'text' && (!o.name || o.name =
  */
 export function ObjectsPanel() {
   const { document, selectedIds, chooseObject, objectCommand, setTool, setSelection, dispatch, commitEdit, setMessage, removeSelected } = useEditor(), masks = useMaskCommands();
-  const selected = document.objects.filter(o => selectedIds.includes(o.id));
+  const chosen = new Set(selectedIds), selected = document.objects.filter(o => chosen.has(o.id));
   const anchor = useRef<string | null>(null), [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null), dragging = useRef<string[]>([]);
   const [renaming, setRenaming] = useState<string | null>(null);
   const rows = [...document.objects].reverse();

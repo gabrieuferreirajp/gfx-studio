@@ -85,13 +85,37 @@ export function clipRoot(objects: VectorObject[], o: VectorObject): VectorObject
 }
 /** Conteúdo travado de quadros PowerClip, recursivamente. */
 export function clipContents(objects: VectorObject[], ids: string[]): string[] {
-  // Fila sobre um mapa quadro → conteúdo (antes eram várias passadas com find: n² com milhares de objetos).
-  const result=new Set(ids),kids=new Map<string,string[]>(),unlocked=new Set<string>();
-  for(const o of objects){if(o.clipUnlocked)unlocked.add(o.id);if(o.clipParent){const list=kids.get(o.clipParent);if(list)list.push(o.id);else kids.set(o.clipParent,[o.id]);}}
-  if(!kids.size)return [...result];
-  const queue=[...result],added=new Set<string>();
-  for(let i=0;i<queue.length;i++){if(unlocked.has(queue[i]))continue;for(const id of kids.get(queue[i])??[])if(!result.has(id)){result.add(id);added.add(id);queue.push(id);}}
-  return [...new Set(ids),...objects.filter(o=>added.has(o.id)).map(o=>o.id)];
+  return expandClips(clipIndex(objects),ids);
+}
+type ClipIndex={byId:Map<string,VectorObject>;order:Map<string,number>;kids:Map<string,string[]>;groups:Map<string,string[]>};
+const push=(map:Map<string,string[]>,key:string,id:string)=>{const list=map.get(key);if(list)list.push(id);else map.set(key,[id]);};
+// Índices montados uma vez (antes eram várias passadas com find: n² com milhares de objetos).
+function clipIndex(objects: VectorObject[]): ClipIndex {
+  const ix:ClipIndex={byId:new Map(),order:new Map(),kids:new Map(),groups:new Map()};
+  objects.forEach((o,i)=>{if(!ix.byId.has(o.id)){ix.byId.set(o.id,o);ix.order.set(o.id,i);}if(o.clipParent)push(ix.kids,o.clipParent,o.id);if(o.groupPath?.[0])push(ix.groups,o.groupPath[0],o.id);});
+  return ix;
+}
+/** Seleção seguida do conteúdo travado (fila sobre quadro → conteúdo), o conteúdo na ordem do documento. */
+function expandClips(ix: ClipIndex, ids: string[]): string[] {
+  const result=new Set(ids);
+  if(!ix.kids.size)return [...result];
+  const queue=[...result],added:string[]=[];
+  for(let i=0;i<queue.length;i++){if(ix.byId.get(queue[i])?.clipUnlocked)continue;for(const id of ix.kids.get(queue[i])??[])if(!result.has(id)){result.add(id);added.push(id);queue.push(id);}}
+  return [...new Set(ids),...added.sort((a,b)=>ix.order.get(a)!-ix.order.get(b)!)];
+}
+/** selectionIds e clipContents com os índices montados uma vez, para laços sobre muitos objetos (caixa de seleção). */
+export function selectionUnits(objects: VectorObject[]) {
+  const ix=clipIndex(objects);
+  return {
+    unit:(id: string): string[]=>{let o=ix.byId.get(id);if(!o)return [];for(let depth=0;o.clipParent&&depth<32;depth++){const parent=ix.byId.get(o.clipParent);if(!parent)break;o=parent;}const group=o.groupPath?.[0];return expandClips(ix,group?ix.groups.get(group)!:[o.id]);},
+    contents:(ids: string[])=>expandClips(ix,ids),
+    get:(id: string)=>ix.byId.get(id),
+  };
+}
+/** Objetos escolhidos sem o conteúdo de PowerClip cujo quadro também está escolhido (na ordem do documento). */
+export function selectedRoots(objects: VectorObject[], ids: string[]): VectorObject[] {
+  const set=new Set(ids);
+  return objects.filter(o=>set.has(o.id)&&(!o.clipParent||!set.has(o.clipParent)));
 }
 const unitKey=(objects: VectorObject[], o: VectorObject)=>{const root=clipRoot(objects,o);return root.groupPath?.[0]??root.id;};
 export function selectionIds(objects: VectorObject[], id: string): string[] {

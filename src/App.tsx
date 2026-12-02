@@ -46,7 +46,7 @@ import {externalKind,openExternal} from './io/importDocument';
 import {printDocument} from './io/print';
 import {createDocument, type VectorObject} from './document/model';
 import {screenToDocument} from './document/viewport';
-import {clipContents} from './geometry/objectTransforms';
+import {clipContents,selectedRoots,selectionUnits} from './geometry/objectTransforms';
 import {CLIP_MARKER, imageObjectFromBlob, parseClip, serializeClip} from './io/clipboard';
 import {isBlocked} from './document/layers';
 import {TextToolsDialogs} from './workspace/TextToolsDialogs';
@@ -123,7 +123,7 @@ function Editor() {
     return()=>{window.removeEventListener('dragover',over);window.removeEventListener('dragenter',enter);window.removeEventListener('dragleave',leave);window.removeEventListener('drop',drop);};
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
-  const copied=()=>{const {document,selectedIds}=latest.current;const ids=clipContents(document.objects,selectedIds);return document.objects.filter(o=>ids.includes(o.id));};
+  const copied=()=>{const {document,selectedIds}=latest.current;const ids=new Set(clipContents(document.objects,selectedIds));return document.objects.filter(o=>ids.has(o.id));};
   async function pasteFromMenu(){
     try{
       const items=await navigator.clipboard.read();
@@ -203,7 +203,7 @@ function Editor() {
           else if (key === 'r') latest.current.repeatCommand();
           else if (key === 'e') setExporting(true);
           else if (key === 'i') importInput.current?.click();
-          else if (key === 'a') setSelection(latest.current.document.objects.filter(o=>!o.clipParent&&!isBlocked(latest.current.document,o)).map(o=>o.id).flatMap(id=>clipContents(latest.current.document.objects,[id])));
+          else if (key === 'a') {const doc=latest.current.document,units=selectionUnits(doc.objects);setSelection(doc.objects.filter(o=>!o.clipParent&&!isBlocked(doc,o)).flatMap(o=>units.contents([o.id])));}
           else if (key === 'k') latest.current.breakApartCommand();
           else if (key === 'u') objectCommand('ungroup');
           else if (key === 'q') void (e.shiftKey ? latest.current.outlineCommand() : latest.current.convertCurvesCommand());
@@ -312,7 +312,7 @@ function Editor() {
     {files.saved > 0 && <SavedToast key={files.saved} />}
     {files.message && <div className={`file-message ${files.error ? 'file-error' : ''}`} role={files.error ? 'alert' : 'status'}>{files.message}<button aria-label="Fechar aviso" onClick={files.dismiss}><X size={14} /></button></div>}
     <DockLayout panels={{standard,property:<PropertyBar/>,tools:<Toolbar/>,inspector:<ObjectsPanel/>,palette:<ColorPalette/>,documentPalette:<DocumentPalette/>}}><DocumentTabs newDocument={newDocument}/><Canvas rulers={layout.rulers}/><div className="page-strip"><PageNavigator/><span>{Math.round(document.artboard.width).toLocaleString('pt-BR')} × {Math.round(document.artboard.height).toLocaleString('pt-BR')} px</span><span className="workspace-operation" role="status">{booleanMessage}</span></div></DockLayout>
-    <footer className="statusbar"><div><active.icon size={14} /><strong>{active.label}</strong><span className="status-hint">{statusHint}</span></div><div><span className="object-count">{(()=>{const n=new Set(document.objects.filter(o=>selectedIds.includes(o.id)&&(!o.clipParent||!selectedIds.includes(o.clipParent))).map(o=>o.groupPath?.[0]??o.id)).size;return n?`${n} ${n===1?'objeto selecionado':'objetos selecionados'}`:`${document.objects.length} ${document.objects.length===1?'objeto':'objetos'}`;})()}</span><span className="footer-divider" /><span className="zoom-value" aria-label="Zoom atual">{Number((viewport.zoom * 100).toFixed(1))}%</span><button className="fit-button" title="Ajustar prancheta à tela" onClick={() => { finishEditing(); fitToScreen(); }}><Scan size={14} /><span>Ajustar à tela</span></button><span className="footer-divider" /><PaintStatus editFill={()=>{finishEditing();setPaintDialog('fill');}} editOutline={()=>{finishEditing();setPaintDialog('outline');}}/></div></footer>
+    <footer className="statusbar"><div><active.icon size={14} /><strong>{active.label}</strong><span className="status-hint">{statusHint}</span></div><div><span className="object-count">{(()=>{const n=new Set(selectedRoots(document.objects,selectedIds).map(o=>o.groupPath?.[0]??o.id)).size;return n?`${n} ${n===1?'objeto selecionado':'objetos selecionados'}`:`${document.objects.length} ${document.objects.length===1?'objeto':'objetos'}`;})()}</span><span className="footer-divider" /><span className="zoom-value" aria-label="Zoom atual">{Number((viewport.zoom * 100).toFixed(1))}%</span><button className="fit-button" title="Ajustar prancheta à tela" onClick={() => { finishEditing(); fitToScreen(); }}><Scan size={14} /><span>Ajustar à tela</span></button><span className="footer-divider" /><PaintStatus editFill={()=>{finishEditing();setPaintDialog('fill');}} editOutline={()=>{finishEditing();setPaintDialog('outline');}}/></div></footer>
     <WorkspaceSettings/>
     <EffectsDialog/>
     <TransformDialog/>

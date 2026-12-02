@@ -124,4 +124,4 @@ export function arrowShapes(o: VectorObject): PathCommand[][] {
   return out;
 }
 /** Objetos que recebem cor: a seleção sem bitmaps; num PowerClip selecionado, só o quadro (não o conteúdo). */
-export const paintTargets = (objects: VectorObject[], ids: string[]) => objects.filter(o => ids.includes(o.id) && o.type !== 'image' && (!o.clipParent || !ids.includes(o.clipParent)));
+export const paintTargets = (objects: VectorObject[], ids: string[]) => { const set = new Set(ids); return objects.filter(o => set.has(o.id) && o.type !== 'image' && (!o.clipParent || !set.has(o.clipParent))); };

@@ -4,6 +4,7 @@ import { useWorkspace } from '../workspace/WorkspaceContext';
 import { useEditor } from '../state/EditorContext';
 import { finishEditing } from '../state/useProjectFiles';
 import { applyCorners } from '../geometry/corners';
+import { selectedRoots } from '../geometry/objectTransforms';
 import { pathFromWorld } from '../geometry/convertCurves';
 import { cornerRadii, cornerScale, worldCommands } from '../geometry/worldGeometry';
 import { alignNodes, breakAtNodes, closeContours, convertNode, decodePath, encodePath, extractSubpaths, insertNode, joinNodes, nodeContour, reduceNodes, removeNodes, type EditablePath } from '../geometry/nodeGeometry';
@@ -30,7 +31,7 @@ export function withCorners(o: VectorObject, patch: { radius?: number; type?: Co
 export function CornerControls() {
   const { document, selectedIds, dispatch, commitEdit, setMessage } = useEditor(), { layout, setLayout } = useWorkspace();
   const unit = document.unit ?? 'px', lock = layout.lockCorners;
-  const selected = document.objects.filter(o => selectedIds.includes(o.id) && (!o.clipParent || !selectedIds.includes(o.clipParent)));
+  const selected = selectedRoots(document.objects, selectedIds);
   const rects = selected.filter(o => o.type === 'rectangle'), paths = selected.filter(o => o.type === 'path');
   const [pathRadius, setPathRadius] = useState(10), [pathType, setPathType] = useState<CornerType>('round');
   if (!rects.length && !paths.length) return null;

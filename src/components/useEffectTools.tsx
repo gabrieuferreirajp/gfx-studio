@@ -32,6 +32,12 @@ const shapeLike = (o: VectorObject) => o.type === 'rectangle' || o.type === 'ell
 const center = (o: VectorObject) => { const b = boundsOf([o]); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
 
 type Drag = { pointerId: number; id: string; start: Point; base: Point; end: Point; moved: boolean };
+/** Primeiro objeto escolhido (na ordem do documento) que tem um original de efeito, sem procurar para todos. */
+function firstSource(objects: VectorObject[], ids: string[]): VectorObject | null {
+  const chosen = new Set(ids);
+  for (const o of objects) if (chosen.has(o.id)) { const s = effectSource(objects, o); if (s) return s; }
+  return null;
+}
 export function useEffectTools() {
   const { tool, document, dispatch, beginEdit, commitEdit, selectedIds, setSelection, setMessage, viewport, linkedEffect } = useEditor();
   const kind = (effectTools as readonly string[]).includes(tool) ? tool as EffectTool : null;
@@ -39,7 +45,7 @@ export function useEffectTools() {
   useEffect(() => { drag.current = null; setPreview(null); }, [tool]);
   const z = viewport.zoom;
   // Objeto do efeito: o original selecionado (selecionar a sombra ou o contorno conta como o original).
-  const selected = document.objects.filter(o => selectedIds.includes(o.id)).map(o => effectSource(document.objects, o)).find((o): o is VectorObject => !!o) ?? null;
+  const selected = firstSource(document.objects, selectedIds);
   const blockLink = selected && linkedPieces(document.objects, selected.id, 'blockShadow')[0]?.effectOf;
   /** Ponta da seta do efeito atual (arrastar a ponta ajusta o efeito existente). */
   const handle = !selected ? null : kind === 'dropShadow' && selected.shadow ? { x: center(selected).x + selected.shadow.x, y: center(selected).y + selected.shadow.y }

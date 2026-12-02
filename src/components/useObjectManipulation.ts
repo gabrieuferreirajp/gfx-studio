@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/EditorContext';
 import { useWorkspace } from '../workspace/WorkspaceContext';
-import { applyMatrix, around, boundsOf, clipContents, duplicateObjects, identity, inverse, multiply, selectionIds, resizeMatrix, rotation, selectionFrame, transformPoint, translate, type Bounds, type Matrix, type ResizeHandle } from '../geometry/objectTransforms';
+import { applyMatrix, around, boundsOf, clipContents, duplicateObjects, identity, inverse, multiply, resizeMatrix, rotation, selectionFrame, selectedRoots, selectionUnits, transformPoint, translate, type Bounds, type Matrix, type ResizeHandle } from '../geometry/objectTransforms';
 import { snapMove, spacingPairs, type Guide, type Spacing, type SpacingPair } from '../geometry/smartGuides';
 import type { Point } from '../geometry/pathGeometry';
 import type { VectorObject } from '../document/model';
@@ -11,7 +11,7 @@ import { outlineSnap, snapOutline, snapTargets, type SnapOutline } from '../geom
 
 interface Drag { reclick:boolean; pointerId:number; start:Point; objects:VectorObject[]; ids:string[]; handle:string; frame:ReturnType<typeof selectionFrame>; changed:boolean; started:boolean; matrix:Matrix; duplicate:boolean; moving:Bounds; targets:Bounds[]; pairs:{x:SpacingPair[];y:SpacingPair[]}; units:VectorObject[][]; outlines?:{moving:SnapOutline|null;targets:SnapOutline[]} }
 export interface ManipulationKeys { shift:boolean; ctrl:boolean; alt:boolean }
-const visible=(objects:VectorObject[],ids:string[])=>objects.filter(o=>ids.includes(o.id)&&(!o.clipParent||!ids.includes(o.clipParent)));
+const visible=selectedRoots;
 export function useObjectManipulation() {
   const { document, selectedIds, tool, chooseObject, select, setSelection, dispatch, beginEdit, commitEdit, clipEdit, viewport, setMessage, recordTransform }=useEditor();
   const { layout }=useWorkspace();
@@ -49,11 +49,15 @@ export function useObjectManipulation() {
     const x1=Math.min(m.start.x,m.end.x),x2=Math.max(m.start.x,m.end.x),y1=Math.min(m.start.y,m.end.y),y2=Math.max(m.start.y,m.end.y);
     if((x2-x1)*viewport.zoom<3&&(y2-y1)*viewport.zoom<3){if(!m.shift)select(null);return;}
     const candidates=document.objects.filter(o=>!isBlocked(document,o)&&(clipEdit?o.clipParent===clipEdit:!o.clipParent));
-    const chosen=new Set(m.shift?selectedIds:[]);
+    const chosen=new Set(m.shift?selectedIds:[]),units=selectionUnits(document.objects),done=new Set<string>();
     for(const o of candidates){
-      const unit=clipEdit?clipContents(document.objects,[o.id]):selectionIds(document.objects,o.id);
-      if(unit.some(id=>{const x=document.objects.find(x=>x.id===id);return !!x&&isBlocked(document,x);}))continue;
-      const b=boundsOf(visible(document.objects,unit));
+      // Índices montados uma vez; membros do mesmo grupo dão a mesma unidade e são testados uma vez só.
+      const unit=clipEdit?units.contents([o.id]):units.unit(o.id);
+      if(!unit.length||done.has(unit[0]))continue;
+      done.add(unit[0]);
+      const objs=unit.map(units.get).filter((x):x is VectorObject=>!!x);
+      if(objs.some(x=>isBlocked(document,x)))continue;
+      const inUnit=new Set(unit),b=boundsOf(objs.filter(x=>!x.clipParent||!inUnit.has(x.clipParent)));
       const hit=m.alt?b.x<=x2&&b.x+b.width>=x1&&b.y<=y2&&b.y+b.height>=y1:b.x>=x1&&b.x+b.width<=x2&&b.y>=y1&&b.y+b.height<=y2;
       if(hit)unit.forEach(id=>chosen.add(id));
     }
@@ -157,7 +161,7 @@ export function useObjectManipulation() {
     }else matrix=resizeMatrix(g.frame.bounds,g.frame.matrix,g.handle as ResizeHandle,g.start,point,g.handle.length===2&&!keys.alt,keys.shift);
     const objects=applyMatrix(g.objects,g.ids,matrix);
     if(objects.some(o=>o.transform && (o.transform.some((v,i)=>!Number.isFinite(v)||Math.abs(v)>(i<4?1e6:1e9)) || Math.abs(o.transform[0]*o.transform[3]-o.transform[1]*o.transform[2])<1e-12)))return;
-    pending.current=objects;setPreview(objects.filter(o=>clipContents(g.objects,g.ids).includes(o.id)));g.changed=true;g.matrix=multiply(identity(),matrix);
+    pending.current=objects;const moved=new Set(clipContents(g.objects,g.ids));setPreview(objects.filter(o=>moved.has(o.id)));g.changed=true;g.matrix=multiply(identity(),matrix);
   }
   return {selected,frame,pivot,marquee,guides,spacings,contact,ghost,preview,duplicating,rotating,mode,down,move,stop,markDuplicate,isDragging:()=>drag.current!==null||marqueeRef.current!==null,isTransforming:()=>drag.current!==null};
 }

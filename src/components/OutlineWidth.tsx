@@ -10,7 +10,7 @@ const mm = (px: number) => Number((px * MM_PER_PX).toFixed(3));
 /** Cantos e extremidades do contorno da seleção (barra de propriedades, como no CorelDRAW). */
 export function StrokeCorners() {
   const { document, selectedIds, dispatch, commitEdit } = useEditor();
-  const targets = document.objects.filter(o => selectedIds.includes(o.id) && o.type !== 'image' && o.stroke && o.stroke !== 'none');
+  const chosen = new Set(selectedIds), targets = document.objects.filter(o => chosen.has(o.id) && o.type !== 'image' && o.stroke && o.stroke !== 'none');
   if (!targets.length) return null;
   const join = targets[0].strokeJoin ?? 'miter', cap = targets[0].strokeCap ?? 'butt';
   const set = (patch: Partial<Pick<VectorObject, 'strokeJoin' | 'strokeCap'>>) => {
@@ -34,7 +34,7 @@ export function StrokeCorners() {
 /** Espessura do contorno dos objetos selecionados ou, sem seleção, dos próximos objetos. */
 export function OutlineWidth({ label = true }: { label?: boolean }) {
   const { document, selectedIds, dispatch, commitEdit, outline, setOutline, outlineWidth, setOutlineWidth, setMessage } = useEditor();
-  const targets = document.objects.filter(o => selectedIds.includes(o.id) && o.type !== 'image' && (!o.clipParent || !selectedIds.includes(o.clipParent)));
+  const chosen = new Set(selectedIds), targets = document.objects.filter(o => chosen.has(o.id) && o.type !== 'image' && (!o.clipParent || !chosen.has(o.clipParent)));
   const current = targets.length ? (targets[0].stroke && targets[0].stroke !== 'none' ? targets[0].strokeWidth ?? 0 : 0) : outline === 'none' ? 0 : outlineWidth;
   function apply(valueMm: number) {
     if (!Number.isFinite(valueMm) || valueMm < 0 || valueMm > 264) return;
