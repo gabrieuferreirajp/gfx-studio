@@ -1,5 +1,5 @@
 import type { PathCommand, VectorObject } from '../document/model.ts';
-import { mapCommands } from './pathGeometry.ts';
+import { commandsToSvg, mapCommands } from './pathGeometry.ts';
 import { matrixOf, transformPoint } from './objectTransforms.ts';
 import { applyCorners } from './corners.ts';
 
@@ -24,6 +24,15 @@ export function worldCommands(o: VectorObject): PathCommand[] {
   // e o raio acompanha o tamanho da forma (escala média da matriz).
   if (o.type === 'rectangle' && (o.cornerRadius || o.cornerRadii?.some(r => r > 0))) { const k = cornerScale(o); return applyCorners(worldCommands({ ...o, cornerRadius: undefined, cornerRadii: undefined }), o.cornerRadii ? o.cornerRadii.map(r => r * k) : o.cornerRadius! * k, o.cornerType); }
   return mapCommands(localCommands(o), p => transformPoint(matrixOf(o), p));
+}
+// Objetos são imutáveis (o histórico depende disso): a string do caminho é guardada por objeto e reaproveitada
+// em cada redesenho, contorno de destaque e desfazer/refazer.
+const pathData = new WeakMap<VectorObject, string>();
+/** commandsToSvg(worldCommands(o)) guardado por objeto (o mesmo resultado, sem recalcular). */
+export function worldPathData(o: VectorObject): string {
+  let d = pathData.get(o);
+  if (d === undefined) { d = commandsToSvg(worldCommands(o)); pathData.set(o, d); }
+  return d;
 }
 /** Fator entre o raio guardado (unidades locais) e o raio exibido no documento. */
 /** Raios dos quatro cantos do retângulo em unidades locais (sup. esq., sup. dir., inf. dir., inf. esq.). */

@@ -25,7 +25,8 @@ export function PaintedPath({ object: o, d, paint }: { object: VectorObject; d: 
   const fill = paint !== 'stroke' && (o.meshFill ? <g key="fill"><clipPath id={`mclip-${o.id}`}><path d={d} clipRule={rule} /></clipPath><path d={d} fill="transparent" /><image href={o.meshFill.src} x={o.x} y={o.y} width={o.width} height={o.height} preserveAspectRatio="none" transform={svgTransform(o)} clipPath={`url(#mclip-${o.id})`} /></g> : <path key="fill" d={d} fill={fillValue(o)} fillRule={rule} stroke="none" />);
   let stroke = null;
   if (paint !== 'fill' && strokeVisible(o)) {
-    const common = { d, fill: 'none', stroke: o.stroke, pointerEvents: 'none' as const, ...strokeStyle(o) };
+    // O traço recebe o clique (contornos mais grossos que a área de clique de 8 px de tela do Canvas).
+    const common = { d, fill: 'none', stroke: o.stroke, pointerEvents: 'stroke' as const, ...strokeStyle(o) };
     if (place === 'center') stroke = <path key="stroke" {...common} strokeWidth={w} />;
     else if (place === 'inside') stroke = <g key="stroke"><clipPath id={`sclip-${o.id}`}><path d={d} clipRule={rule} /></clipPath><path {...common} strokeWidth={w * 2} clipPath={`url(#sclip-${o.id})`} /></g>;
     else { const b = outerBox(o); stroke = <g key="stroke"><mask id={`smask-${o.id}`} maskUnits="userSpaceOnUse" x={b.x} y={b.y} width={b.width} height={b.height}><rect x={b.x} y={b.y} width={b.width} height={b.height} fill="white" /><path d={d} fill="black" fillRule={rule} /></mask><path {...common} strokeWidth={w * 2} mask={`url(#smask-${o.id})`} /></g>; }

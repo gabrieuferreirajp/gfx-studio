@@ -19,9 +19,9 @@ import { NodeOverlay } from './NodeOverlay';
 import { useObjectManipulation } from './useObjectManipulation';
 import { TransformOverlay } from './TransformOverlay';
 import { svgTransform, matrixOf, inverse, transformPoint, clipContents, boundsOf, selectionIds, type Bounds } from '../geometry/objectTransforms';
-import { localCommands, worldCommands } from '../geometry/worldGeometry';
+import { localCommands, worldPathData } from '../geometry/worldGeometry';
 import { freehandObject, graphPaperObjects, polygonObject, spiralObject, starObject } from '../geometry/shapeFactory';
-import { allContents, canBeFrame, directContents, frameAt } from '../geometry/powerClip';
+import { allContents, canBeFrame, contentsByFrame, directContents, frameAt } from '../geometry/powerClip';
 import { Rulers } from '../workspace/Rulers';
 import { TextEditor } from './TextEditor';
 import { createParagraph, createText, cssFont, letterSpacingPx, textWeight, fontPx, isStyledText, lineLayout, updateText } from '../text/textLayout';
@@ -68,7 +68,7 @@ type ShapeTool = 'rectangle' | 'ellipse' | 'polygon' | 'star' | 'spiral' | 'grap
 const shapeTools: Tool[] = ['rectangle', 'ellipse', 'polygon', 'star', 'spiral', 'graph'];
 type Creation = { pointerId: number; tool: ShapeTool; start: Point; base: VectorObject[]; ids: string[]; moved: boolean };
 type Paint = 'all' | 'fill' | 'stroke';
-function Shape({ object: o, zoom, paint = 'all' }: { object: VectorObject; zoom: number; paint?: Paint }) {
+function Shape({ object: o, paint = 'all' }: { object: VectorObject; paint?: Paint }) {
   if (o.type === 'image') return paint === 'stroke' ? null : o.crop
     // Bitmap recortado (Cortar, Laço, ferramenta Forma): só a parte dentro do contorno aparece e recebe cliques.
     ? <g transform={svgTransform(o)}><clipPath id={`iclip-${o.id}`}><path d={commandsToSvg(cropLocal(o))} clipRule="evenodd" /></clipPath><image href={o.src} x={o.x} y={o.y} width={o.width} height={o.height} preserveAspectRatio="none" clipPath={`url(#iclip-${o.id})`} /></g>
@@ -81,8 +81,9 @@ function Shape({ object: o, zoom, paint = 'all' }: { object: VectorObject; zoom:
   }
   if (o.type === 'text') return <g transform={svgTransform(o)}><svg x={o.x} y={o.y} width={o.width} height={o.height} viewBox="0 0 200 48" preserveAspectRatio="none" overflow="visible"><text x="0" y="36" fontSize="36" fontFamily="Arial, sans-serif" fill={paint === 'stroke' ? 'none' : o.fill} stroke={stroke} strokeWidth={strokeWidth} textLength="200" lengthAdjust="spacingAndGlyphs">{o.text || ' '}</text></svg></g>;
   // Geometria em coordenadas do documento: o contorno mantém a espessura ao esticar, como no CorelDRAW.
-  const d = commandsToSvg(worldCommands(o));
-  return <>{paint !== 'stroke' && <path d={d} fill="none" stroke="transparent" strokeWidth={Math.max(strokeWidth, 8 / zoom)} pointerEvents="stroke" />}<PaintedPath object={o} d={d} paint={paint} /></>;
+  const d = worldPathData(o);
+  // Área de clique de 8 px de tela (não depende do zoom: o zoom não redesenha os objetos); contornos mais grossos recebem o clique no próprio traço.
+  return <>{paint !== 'stroke' && <path d={d} fill="none" stroke="transparent" strokeWidth={8} vectorEffect="non-scaling-stroke" pointerEvents="stroke" />}<PaintedPath object={o} d={d} paint={paint} /></>;
 }
 const invert: CSSProperties = { filter: 'invert(1)' };
 /**
@@ -91,11 +92,14 @@ const invert: CSSProperties = { filter: 'invert(1)' };
  */
 export function blendLayers(objects: VectorObject[], view: (o: VectorObject) => ReactNode): ReactNode[] {
   // Superexposição linear: objeto invertido somado; Subtrair (Photoshop): objeto somado sem inverter.
-  return objects.reduce<ReactNode[]>((below, o) => invertedBlend(o.blendMode) ? [<g key={`subtract-${o.id}`} style={invert}><g style={invert}>{below}</g><g style={{ ...(o.blendMode === 'subtract' ? invert : {}), mixBlendMode: 'plus-lighter' }}>{view(o)}</g></g>] : [...below, view(o)], []);
+  // Laço sem copiar a lista a cada objeto (antes: n² em todo render do Canvas).
+  let below: ReactNode[] = [];
+  for (const o of objects) if (invertedBlend(o.blendMode)) below = [<g key={`subtract-${o.id}`} style={invert}><g style={invert}>{below}</g><g style={{ ...(o.blendMode === 'subtract' ? invert : {}), mixBlendMode: 'plus-lighter' }}>{view(o)}</g></g>]; else below.push(view(o));
+  return below;
 }
-type ObjectViewProps = { object: VectorObject; objects: VectorObject[]; frames: Set<string>; zoom: number; clipEdit: string | null; interactive?: boolean; hidden?: string | null };
-// Só redesenha o objeto que mudou (importante em logos importadas com centenas de curvas).
-const ObjectView = memo(ObjectViewBase, (a, b) => a.object === b.object && a.zoom === b.zoom && a.clipEdit === b.clipEdit && a.interactive === b.interactive && (a.hidden === b.hidden || (a.hidden !== a.object.id && b.hidden !== b.object.id)) && (a.objects === b.objects || (!a.frames.has(a.object.id) && !b.frames.has(b.object.id))));
+type ObjectViewProps = { object: VectorObject; contents: Map<string, VectorObject[]>; clipEdit: string | null; interactive?: boolean; hidden?: string | null };
+// Só redesenha o objeto que mudou (importante em logos importadas com centenas de curvas). O zoom não entra: só muda o transform do grupo de fora.
+const ObjectView = memo(ObjectViewBase, (a, b) => a.object === b.object && a.clipEdit === b.clipEdit && a.interactive === b.interactive && (a.hidden === b.hidden || (a.hidden !== a.object.id && b.hidden !== b.object.id)) && (a.contents === b.contents || (!a.contents.has(a.object.id) && !b.contents.has(b.object.id))));
 function ObjectViewBase(props: ObjectViewProps) {
   const o = props.object;
   // Máscara de camada (Photoshop): o objeto inteiro (preenchimento, contorno, sombra) passa pela máscara.
@@ -104,8 +108,8 @@ function ObjectViewBase(props: ObjectViewProps) {
   const blend = blendCss(o);
   return <g {...(props.interactive !== false ? { 'data-mask-of': o.id } : {})} style={blend ? { mixBlendMode: blend as CSSProperties['mixBlendMode'] } : undefined}><g mask={`url(#lmask-${o.id})`}><defs dangerouslySetInnerHTML={{ __html: maskSvg(o, `lmask-${o.id}`, svgTransform(o) ?? '') }} /><ObjectPaint {...props} object={blend ? { ...o, blendMode: undefined } : o} /></g></g>;
 }
-function ObjectPaint({ object: o, objects, frames, zoom, clipEdit, interactive = true, hidden }: ObjectViewProps) {
-  const contents = directContents(objects, o.id);
+function ObjectPaint({ object: o, contents: byFrame, clipEdit, interactive = true, hidden }: ObjectViewProps) {
+  const contents = byFrame.get(o.id) ?? [];
   // Transparência uniforme e modo de mesclagem valem para o objeto inteiro (preenchimento e contorno).
   const blend = blendCss(o);
   // Transparência em degradê: máscara alfa com o degradê em coordenadas do documento.
@@ -116,11 +120,11 @@ function ObjectPaint({ object: o, objects, frames, zoom, clipEdit, interactive =
   const attributes = { ...(interactive ? { 'data-object-id': o.id, className: o.locked ? 'vector-object is-locked' : 'vector-object' } : {}), ...(o.opacity !== undefined && o.opacity < 1 ? { opacity: o.opacity } : {}), ...(blend ? { style: { mixBlendMode: blend as CSSProperties['mixBlendMode'] } } : {}), ...(mask ? { mask: `url(#tmask-${o.id})` } : {}), ...(hidden === o.id ? { opacity: 0 } : {}), ...(o.shadow ? { filter: `url(#shadow-${o.id})` } : o.blur ? { filter: `url(#blur-${o.id})` } : {}) };
   // Sombra projetada: filtro SVG no grupo do objeto (deslocamento e desfoque em unidades do documento).
   const shadow = !o.shadow && o.blur ? <filter id={`blur-${o.id}`} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation={o.blur / 2} /></filter> : o.shadow && <filter id={`shadow-${o.id}`} x="-50%" y="-50%" width="200%" height="200%" filterUnits="objectBoundingBox"><feDropShadow dx={o.shadow.x} dy={o.shadow.y} stdDeviation={o.shadow.blur / 2} floodColor={o.shadow.color} floodOpacity={o.shadow.opacity} /></filter>;
-  if (!contents.length || o.type === 'text' || o.type === 'image') return <g {...attributes}>{shadow}{mask}<Shape object={o} zoom={zoom} /></g>;
+  if (!contents.length || o.type === 'text' || o.type === 'image') return <g {...attributes}>{shadow}{mask}<Shape object={o} /></g>;
   // PowerClip: preenchimento do quadro, conteúdo recortado e, por cima, o contorno do quadro.
-  return <g {...attributes}>{shadow}{mask}<Shape object={o} zoom={zoom} paint="fill" />
-    {clipEdit !== o.id && <><clipPath id={`clip-${o.id}`}><path d={commandsToSvg(worldCommands(o))} clipRule={o.fillRule ?? 'nonzero'} /></clipPath><g clipPath={`url(#clip-${o.id})`}>{blendLayers(contents, c => <ObjectView key={c.id} object={c} objects={objects} frames={frames} zoom={zoom} clipEdit={clipEdit} interactive={false} />)}</g></>}
-    <Shape object={o} zoom={zoom} paint="stroke" /></g>;
+  return <g {...attributes}>{shadow}{mask}<Shape object={o} paint="fill" />
+    {clipEdit !== o.id && <><clipPath id={`clip-${o.id}`}><path d={worldPathData(o)} clipRule={o.fillRule ?? 'nonzero'} /></clipPath><g clipPath={`url(#clip-${o.id})`}>{blendLayers(contents, c => <ObjectView key={c.id} object={c} contents={byFrame} clipEdit={clipEdit} interactive={false} />)}</g></>}
+    <Shape object={o} paint="stroke" /></g>;
 }
 function shapeBox(start: Point, p: Point, square: boolean, center: boolean): Bounds {
   let dx = p.x - start.x, dy = p.y - start.y;
@@ -493,15 +497,16 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     release();
   }
   const roots = useMemo(() => document.objects.filter(o => !o.clipParent && !isHidden(document, o)), [document]);
-  const frames = useMemo(() => new Set(document.objects.flatMap(o => o.clipParent ? [o.clipParent] : [])), [document.objects]);
+  const contents = useMemo(() => contentsByFrame(document.objects), [document.objects]), chosen = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const ghostObjects = manipulation.ghost?.objects, ghostContents = useMemo(() => contentsByFrame(ghostObjects ?? []), [ghostObjects]);
   const editing = clipEdit ? document.objects.find(o => o.id === clipEdit) : undefined;
-  const powerClipFrame = selectedIds.length && !manipulation.isDragging() ? document.objects.find(o => frames.has(o.id) && selectedIds.includes(o.id) && !o.clipParent) : undefined;
+  const powerClipFrame = selectedIds.length && !manipulation.isDragging() ? document.objects.find(o => contents.has(o.id) && chosen.has(o.id) && !o.clipParent) : undefined;
   const page = document.artboard;
   return <main ref={workspace} className="workspace navigable-workspace">
     <svg ref={ref} className={`canvas-viewport cursor-${tool} ${pathHover && tool === 'text' ? 'text-on-path' : ''} ${clipPick ? 'picking-frame' : ''} ${manipulation.duplicating ? 'is-duplicating' : ''} ${panning ? 'is-panning' : spaceHeld ? 'can-pan' : ''}`} aria-label="Área de trabalho vetorial" onMouseDown={event => { if (event.button === 2 && manipulation.isTransforming() && manipulation.markDuplicate()) { suppressMenu.current = Date.now(); event.preventDefault(); } }} onDoubleClick={event => { if (tool === 'lasso') { cut.complete(); return; } if (tool === 'pen' || tool === 'pentool') { paths.complete(); return; } if (curveDraftTools.includes(tool)) { curves.complete(); return; } const id = idAt(event.clientX, event.clientY), text = document.objects.find(o => o.id === id && o.type === 'text'); if (tool === 'select' && text) { openText(text.id); return; }
       // PowerClip: duplo clique no quadro abre o conteúdo; duplo clique fora do conteúdo conclui a edição.
       if (tool === 'select' && clipEdit) { if (!id || !allContents(document.objects, clipEdit).some(o => o.id === id)) clipCommand('finish'); return; }
-      const p = point(event), frame = document.objects.find(o => o.id === id && frames.has(o.id)) ?? frameAt(document.objects.filter(o => frames.has(o.id)), p, []);
+      const p = point(event), frame = document.objects.find(o => o.id === id && contents.has(o.id)) ?? frameAt(document.objects.filter(o => contents.has(o.id)), p, []);
       if (tool === 'select' && frame) { clipCommand('edit', frame.id); return; } nodes.doubleClick(window.document.elementFromPoint(event.clientX, event.clientY) ?? (event.target as Element), point(event)); }} onPointerDown={down} onPointerMove={move} onPointerLeave={() => { paintBrush.leave(); maskBrush.leave(); stamp.leave(); setHoverId(null); }} onPointerUp={finish} onPointerCancel={finish} onAuxClick={e => e.preventDefault()} onContextMenu={event => { event.preventDefault(); if (maskBrush.active || paintBrush.active) return; if (Date.now() - suppressMenu.current < 1500 || manipulation.isTransforming()) { suppressMenu.current = 0; return; } if (clipPick) { pickClipFrame(null); return; }
       const top = topObjectAt(event.clientX, event.clientY);
       if (top && lockedIds.has(top)) { window.dispatchEvent(new CustomEvent('vectorstudio:context-menu', { detail: { x: event.clientX, y: event.clientY, items: [{ label: 'Desbloquear objeto', run: () => lockCommand(false, top) }, { label: 'Desbloquear todos os objetos', run: () => lockCommand(false, 'all') }] } })); return; }
@@ -513,9 +518,9 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
         <rect className="artboard-shadow" x={4 / viewport.zoom} y={4 / viewport.zoom} width={page.width} height={page.height} pointerEvents="none" />
         <rect className="artboard-paper" width={page.width} height={page.height} fill="white" strokeWidth={1 / viewport.zoom} pointerEvents="none" />
         <DocumentGrid width={page.width} height={page.height} zoom={viewport.zoom} />
-        {manipulation.ghost && <g className="move-ghost" opacity={0.3} pointerEvents="none" aria-hidden="true">{manipulation.ghost.objects.filter(o => manipulation.ghost!.ids.includes(o.id) && (!o.clipParent || !manipulation.ghost!.ids.includes(o.clipParent))).map(o => <ObjectView key={o.id} object={o} objects={manipulation.ghost!.objects} frames={frames} zoom={viewport.zoom} clipEdit={clipEdit} interactive={false} />)}</g>}
-        <g className={editing ? 'clip-edit-dimmed' : undefined}>{blendLayers(roots, o => <ObjectView key={o.id} object={o} objects={document.objects} frames={frames} zoom={viewport.zoom} clipEdit={clipEdit} hidden={editingObject?.textPath ? null : editingText} />)}</g>
-        {editing && <g>{directContents(document.objects, editing.id).map(o => <ObjectView key={o.id} object={o} objects={document.objects} frames={frames} zoom={viewport.zoom} clipEdit={clipEdit} />)}<path d={commandsToSvg(worldCommands(editing))} fill="none" stroke="#7165e8" strokeWidth={1.5 / viewport.zoom} strokeDasharray={`${6 / viewport.zoom} ${4 / viewport.zoom}`} pointerEvents="none" /></g>}
+        {manipulation.ghost && <g className="move-ghost" opacity={0.3} pointerEvents="none" aria-hidden="true">{manipulation.ghost.objects.filter(o => manipulation.ghost!.ids.includes(o.id) && (!o.clipParent || !manipulation.ghost!.ids.includes(o.clipParent))).map(o => <ObjectView key={o.id} object={o} contents={ghostContents} clipEdit={clipEdit} interactive={false} />)}</g>}
+        <g className={editing ? 'clip-edit-dimmed' : undefined}>{blendLayers(roots, o => <ObjectView key={o.id} object={o} contents={contents} clipEdit={clipEdit} hidden={editingObject?.textPath ? null : editingText} />)}</g>
+        {editing && <g>{(contents.get(editing.id) ?? []).map(o => <ObjectView key={o.id} object={o} contents={contents} clipEdit={clipEdit} />)}<path d={worldPathData(editing)} fill="none" stroke="#7165e8" strokeWidth={1.5 / viewport.zoom} strokeDasharray={`${6 / viewport.zoom} ${4 / viewport.zoom}`} pointerEvents="none" /></g>}
         <GuidesLayer svg={ref} />
         {cut.element}
         {connector.element}
@@ -523,12 +528,12 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
         {paintBrush.element}
         {maskBrush.element}
         {stamp.element}
-        {hoverId && tool === 'select' && (() => { const unit = selectionIds(document.objects, hoverId), shapes = document.objects.filter(o => unit.includes(o.id) && !o.clipParent && o.type !== 'text'); return <path className="hover-outline" d={shapes.map(o => commandsToSvg(worldCommands(o))).join(' ')} fill="none" stroke="#1e7cf2" strokeWidth={1.5 / viewport.zoom} pointerEvents="none" />; })()}
-        {pathHover && tool === 'text' && (() => { const o = document.objects.find(x => x.id === pathHover); return o ? <path className="hover-outline" d={commandsToSvg(worldCommands(o))} fill="none" stroke="#1e7cf2" strokeWidth={2 / viewport.zoom} pointerEvents="none" /> : null; })()}
+        {hoverId && tool === 'select' && (() => { const unit = new Set(selectionIds(document.objects, hoverId)), shapes = document.objects.filter(o => unit.has(o.id) && !o.clipParent && o.type !== 'text'); return <path className="hover-outline" d={shapes.map(worldPathData).join(' ')} fill="none" stroke="#1e7cf2" strokeWidth={1.5 / viewport.zoom} pointerEvents="none" />; })()}
+        {pathHover && tool === 'text' && (() => { const o = document.objects.find(x => x.id === pathHover); return o ? <path className="hover-outline" d={worldPathData(o)} fill="none" stroke="#1e7cf2" strokeWidth={2 / viewport.zoom} pointerEvents="none" /> : null; })()}
         {deform.element}
         {mesh.element}
         {textFrame.element}
-        <ParagraphFrames objects={document.objects.filter(o => selectedIds.includes(o.id) || o.id === editingText)} zoom={viewport.zoom} />
+        <ParagraphFrames objects={document.objects.filter(o => chosen.has(o.id) || o.id === editingText)} zoom={viewport.zoom} />
         {freehandPoints.length > 1 && <polyline points={freehandPoints.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={outline === 'none' ? '#000000' : outline} strokeWidth={1 / viewport.zoom} pointerEvents="none" />}
         {curves.preview && <g pointerEvents="none" fill="none" stroke="#7165e8">
           {curves.preview.control.length > 1 && <polyline points={curves.preview.control.map(p => `${p.x},${p.y}`).join(' ')} strokeWidth={1 / viewport.zoom} strokeDasharray={`${3 / viewport.zoom} ${3 / viewport.zoom}`} opacity={0.6} />}
@@ -560,7 +565,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
         {manipulation.marquee && <rect className="selection-marquee" x={Math.min(manipulation.marquee.start.x, manipulation.marquee.end.x)} y={Math.min(manipulation.marquee.start.y, manipulation.marquee.end.y)} width={Math.abs(manipulation.marquee.end.x - manipulation.marquee.start.x)} height={Math.abs(manipulation.marquee.end.y - manipulation.marquee.start.y)} strokeWidth={1 / viewport.zoom} strokeDasharray={`${4 / viewport.zoom} ${3 / viewport.zoom}`} pointerEvents="none" />}
         {manipulation.rotating && <g pointerEvents="none" transform={`translate(${manipulation.rotating.point.x + 14 / viewport.zoom} ${manipulation.rotating.point.y - 14 / viewport.zoom})`}><rect x={0} y={-16 / viewport.zoom} width={70 / viewport.zoom} height={22 / viewport.zoom} rx={4 / viewport.zoom} fill="#262935" opacity={0.85} /><text x={35 / viewport.zoom} y={0} fontSize={13 / viewport.zoom} fontFamily="Segoe UI, sans-serif" textAnchor="middle" fill="white">{manipulation.rotating.angle.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}°</text></g>}
         {/* Durante a transformação: contorno da posição nova por cima de tudo (halo branco + azul), visível sobre fotos, preto e objetos sobrepostos. */}
-        {manipulation.preview && (() => { const d = manipulation.preview.filter(o => !o.clipParent || !manipulation.preview!.some(p => p.id === o.clipParent)).map(o => commandsToSvg(o.type === 'text' ? mapCommands(localCommands(o), q => transformPoint(matrixOf(o), q)) : worldCommands(o))).join(' ');
+        {manipulation.preview && (() => { const moved = new Set(manipulation.preview.map(p => p.id)), d = manipulation.preview.filter(o => !o.clipParent || !moved.has(o.clipParent)).map(o => o.type === 'text' ? commandsToSvg(mapCommands(localCommands(o), q => transformPoint(matrixOf(o), q))) : worldPathData(o)).join(' ');
           return <g className="live-outline" fill="none" pointerEvents="none"><path d={d} stroke="#fff" strokeWidth={3 / viewport.zoom} /><path d={d} stroke="#1e7cf2" strokeWidth={1.2 / viewport.zoom} /></g>; })()}
         {tool === 'select' && !editingObject && manipulation.selected.length > 0 && <TransformOverlay bounds={manipulation.frame.bounds} matrix={manipulation.frame.matrix} zoom={viewport.zoom} mode={manipulation.mode} pivot={manipulation.pivot} />}
         {tool === 'transparency' && gradientTool.handles && (() => { const h = gradientTool.handles, z = viewport.zoom, node = (kind: 'start' | 'end', p: Point, value: number) => <g key={kind} data-gradient-handle={kind} className="gradient-handle"><rect x={p.x - 6 / z} y={p.y - 6 / z} width={12 / z} height={12 / z} fill={kind === 'start' ? 'white' : '#262935'} stroke={kind === 'start' ? '#262935' : 'white'} strokeWidth={1.5 / z} /><text x={p.x + 10 / z} y={p.y - 9 / z} fontSize={11 / z} fontFamily="Segoe UI, sans-serif" fill="#262935" stroke="white" strokeWidth={3 / z} paintOrder="stroke">{Math.round(value)}%</text><title>{kind === 'start' ? 'Início do degradê (arraste)' : 'Fim do degradê (arraste)'}</title></g>;

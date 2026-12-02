@@ -10,6 +10,12 @@ export function canBeFrame(o: VectorObject | undefined): boolean {
   return o.type !== 'path' || !!o.commands?.length && splitContours(o.commands).every(c => c.at(-1)?.type === 'Z');
 }
 export const directContents = (objects: VectorObject[], frameId: string) => objects.filter(o => o.clipParent === frameId);
+/** Conteúdo direto de cada quadro (na ordem do documento), calculado uma vez para todos os quadros. */
+export function contentsByFrame(objects: VectorObject[]): Map<string, VectorObject[]> {
+  const map = new Map<string, VectorObject[]>();
+  for (const o of objects) if (o.clipParent) { const list = map.get(o.clipParent); if (list) list.push(o); else map.set(o.clipParent, [o]); }
+  return map;
+}
 /** Todos os objetos dentro do quadro, inclusive PowerClips aninhados. */
 export function allContents(objects: VectorObject[], frameId: string): VectorObject[] {
   const ids = new Set([frameId]);

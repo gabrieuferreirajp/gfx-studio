@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { createObject, type VectorObject } from '../src/document/model.ts';
 import { clipContents, selectionIds, selectionUnitCount } from '../src/geometry/objectTransforms.ts';
 import { booleanSelectionError } from '../src/geometry/booleanSelection.ts';
+import { contentsByFrame, directContents } from '../src/geometry/powerClip.ts';
+import { worldCommands, worldPathData } from '../src/geometry/worldGeometry.ts';
+import { commandsToSvg } from '../src/geometry/pathGeometry.ts';
+import { objectInside } from '../src/geometry/hitTest.ts';
 
 const box = (id: string, extra: Partial<VectorObject> = {}): VectorObject => ({ ...createObject('rectangle', 0, 0, '#000'), id, width: 10, height: 10, ...extra });
 
@@ -34,4 +38,24 @@ test('seleção com milhares de objetos é calculada em tempo linear', () => {
   assert.equal(selectionUnitCount(objects, ids), 2500);
   assert.ok(booleanSelectionError(objects, ids));
   assert.ok(performance.now() - t < 500, 'deveria levar bem menos de meio segundo');
+});
+
+test('contentsByFrame devolve o mesmo conteúdo direto que directContents', () => {
+  const objects = [box('q'), box('a', { clipParent: 'q' }), box('r'), box('b', { clipParent: 'q' }), box('c', { clipParent: 'r' })];
+  const map = contentsByFrame(objects);
+  for (const id of ['q', 'r', 'a']) assert.deepEqual(map.get(id) ?? [], directContents(objects, id));
+});
+
+test('geometria guardada por objeto: mesma string e mesmo acerto de clique', () => {
+  const a = box('a', { width: 100, height: 50, transform: [1, 0, 0, 1, 10, 20] }), e: VectorObject = { ...box('e', { width: 40, height: 40 }), type: 'ellipse' };
+  assert.equal(worldPathData(a), commandsToSvg(worldCommands(a)));
+  assert.equal(worldPathData(a), worldPathData(a));
+  // Objeto novo (imutável) gera geometria nova.
+  const moved: VectorObject = { ...a, transform: [1, 0, 0, 1, 500, 20] };
+  assert.notEqual(worldPathData(moved), worldPathData(a));
+  const objects = [a, e];
+  assert.equal(objectInside(objects, { x: 50, y: 40 }, () => false)?.id, 'a');
+  assert.equal(objectInside(objects, { x: 20, y: 20 }, () => false)?.id, 'e');
+  assert.equal(objectInside(objects, { x: 1, y: 1 }, () => false), null, 'fora do círculo, dentro da caixa');
+  assert.equal(objectInside(objects, { x: 300, y: 300 }, () => false), null);
 });
