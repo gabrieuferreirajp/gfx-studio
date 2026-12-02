@@ -27,6 +27,7 @@ import {DistortDialog} from './workspace/DistortDialog';
 import {BitmapDialog} from './workspace/BitmapDialog';
 import {BlurDialog} from './workspace/BlurDialog';
 import {NoiseDialog} from './workspace/NoiseDialog';
+import {OneBitDialog} from './workspace/OneBitDialog';
 import {ShapingDialogs,openShapingWindow} from './workspace/ShapingDialogs';
 import {PdfPagesDialog} from './workspace/PdfPagesDialog';
 import {PrintPreview} from './workspace/PrintPreview';
@@ -321,6 +322,7 @@ function Editor() {
     <BitmapDialog/>
     <BlurDialog/>
     <NoiseDialog/>
+    <OneBitDialog/>
     <ShapingDialogs/>
     <PdfPagesDialog/>
     <PrintPreview/>

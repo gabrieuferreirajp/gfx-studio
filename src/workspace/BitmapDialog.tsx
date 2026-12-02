@@ -11,7 +11,7 @@ import type { VectorObject } from '../document/model';
 
 export type BitmapCommand = BitmapEffect | 'convert' | 'resample';
 export const openBitmap = (command: BitmapCommand) => window.dispatchEvent(new CustomEvent('vectorstudio:bitmap', { detail: command }));
-const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('Não foi possível ler o bitmap.')); i.src = src; });
+export const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('Não foi possível ler o bitmap.')); i.src = src; });
 export async function pixelsOf(src: string, maxSide = Infinity): Promise<Pixels> {
   const image = await loadImage(src), k = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
   const canvas = window.document.createElement('canvas'); canvas.width = Math.max(1, Math.round(image.naturalWidth * k)); canvas.height = Math.max(1, Math.round(image.naturalHeight * k));
@@ -19,11 +19,12 @@ export async function pixelsOf(src: string, maxSide = Infinity): Promise<Pixels>
   const data = context.getImageData(0, 0, canvas.width, canvas.height);
   return { data: data.data, width: canvas.width, height: canvas.height };
 }
-/** Codifica os pixels mantendo o formato (JPEG continua JPEG; o resto vira PNG), dentro do limite do projeto. */
-export function encode(p: Pixels, jpeg: boolean): string {
+/** Codifica os pixels mantendo o formato (JPEG continua JPEG; o resto vira PNG), dentro do limite do projeto. `exact`: só PNG, sem reduzir (1 bit). */
+export function encode(p: Pixels, jpeg: boolean, exact = false): string {
   const canvas = window.document.createElement('canvas'); canvas.width = p.width; canvas.height = p.height;
   canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(p.data), p.width, p.height), 0, 0);
   let src = canvas.toDataURL(jpeg ? 'image/jpeg' : 'image/png', 0.92);
+  if (exact && src.length > MAX_FILE_BYTES * 0.7) throw new Error('O bitmap resultante passa do limite do projeto (10 MB). Use uma resolução menor.');
   if (src.length > MAX_FILE_BYTES * 0.7) {
     // JPEG não tem transparência (o fundo ficaria preto): com transparência, continua PNG e reduz a resolução até caber.
     let transparent = false; for (let i = 3; i < p.data.length; i += 4) if (p.data[i] < 255) { transparent = true; break; }
