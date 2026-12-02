@@ -62,9 +62,10 @@ async function cdrToPdf(bytes) {
     const run = args => new Promise(resolve => execFile(tool, args, { windowsHide: true, timeout: 180000, maxBuffer: 32 * 1024 * 1024, cwd: dir }, (error, stdout) => resolve({ error, out: String(stdout ?? '') })));
     const made = await run(['convert', input, output]);
     if (made.error || !fs.existsSync(output) || fs.statSync(output).size === 0) return null;
-    const info = await run(['info', input]), pages = (info.out.match(/^Page \d+:/gm) ?? []).length;
+    // Páginas com nome aparecem como "NOME: 210.0 x 297.0 mm, ..." (não só "Page N:"); na dúvida, vale a contagem do PDF.
+    const info = await run(['info', input]), pages = (info.out.match(/^[^\r\n:]+: [\d.]+ x [\d.]+ mm,/gm) ?? []).length;
     const pdf = fs.readFileSync(output);
-    return { bytes: new Uint8Array(pdf), pages: Math.max(1, pages || pdfPageCount(pdf)) };
+    return { bytes: new Uint8Array(pdf), pages: Math.max(1, pages, pdfPageCount(pdf)) };
   } catch { return null; }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
@@ -107,7 +108,6 @@ function prewarmInkscape() {
   fs.writeFileSync(input, '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text y="9" font-family="Arial">Aa</text></svg>');
   execFile(inkscape, [input, '--export-type=svg', '--export-plain-svg', `--export-filename=${path.join(dir, 'saida.svg')}`], { windowsHide: true, timeout: 120000 }, () => fs.rmSync(dir, { recursive: true, force: true }));
 }
-/** Converte CDR/PDF/AI/EPS (bytes) em SVG numa pasta temporária. */
 /**
  * Número de páginas de um PDF: maior /Count das árvores de páginas, inclusive dentro de fluxos compactados
  * (PDF 1.5+ guarda os objetos em fluxos FlateDecode).
@@ -126,13 +126,17 @@ function pdfPageCount(bytes) {
   return Math.max(1, Math.min(count, 9999));
 }
 ipcMain.handle('vs:pdf-page-count', (_event, request) => { try { return { ok: true, pages: pdfPageCount(request?.bytes ?? new Uint8Array()) }; } catch (error) { return { ok: false, error: error.message }; } });
+/**
+ * Converte CDR/PDF/AI/EPS (bytes) em SVG numa pasta temporária. Em PDF, as fontes embutidas viram fontes instaladas
+ * (substitute): sem isso o Inkscape transforma em contornos os textos dos PDFs que embutem a fonte (os do tracedraw 0.57).
+ */
 async function convertToSvg(bytes, ext, page = 1) {
   const inkscape = findInkscape();
   if (!inkscape) throw new Error('Para abrir CDR, PDF, AI ou EPS é preciso o Inkscape (gratuito: inkscape.org).');
   const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'vectorstudio-')), input = path.join(dir, 'entrada' + ext), output = path.join(dir, 'saida.svg');
   try {
     fs.writeFileSync(input, bytes);
-    await new Promise((resolve, reject) => execFile(inkscape, [input, ...(ext === '.pdf' && page > 1 ? [`--pages=${Math.round(page)}`] : []), '--export-type=svg', '--export-plain-svg', `--export-filename=${output}`], { windowsHide: true, timeout: 180000, maxBuffer: 16 * 1024 * 1024 }, error => {
+    await new Promise((resolve, reject) => execFile(inkscape, [input, ...(ext === '.pdf' && page > 1 ? [`--pages=${Math.round(page)}`] : []), ...(ext === '.pdf' ? ['--pdf-font-strategy=substitute'] : []), '--export-type=svg', '--export-plain-svg', `--export-filename=${output}`], { windowsHide: true, timeout: 180000, maxBuffer: 16 * 1024 * 1024 }, error => {
       if (fs.existsSync(output)) resolve(null); else reject(new Error(error?.killed ? 'A conversão demorou mais de 3 minutos.' : `O Inkscape não conseguiu ler o arquivo${ext === '.eps' ? ' (EPS exige o Ghostscript)' : ''}.`));
     }));
     return fs.readFileSync(output, 'utf8');
