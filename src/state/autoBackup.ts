@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { desktop } from '../io/desktop';
 import { serializeProject } from '../document/persistence';
-import { fingerprint } from './history';
+import { sameDocument } from './history';
+import type { VectorDocument } from '../document/model';
 import { useEditor } from './EditorContext';
 
 /**
@@ -71,7 +72,7 @@ export async function clearSessionBackups() {
 
 /** Grava periodicamente os documentos com alterações e apaga as cópias dos que foram salvos ou fechados. */
 export function useAutoBackup(enabled: boolean, minutes: number, onError: (message: string) => void) {
-  const { tabs } = useEditor(), tabsRef = useRef(tabs), written = useRef(new Map<string, string>()), errorRef = useRef(onError);
+  const { tabs } = useEditor(), tabsRef = useRef(tabs), written = useRef(new Map<string, VectorDocument>()), errorRef = useRef(onError);
   tabsRef.current = tabs; errorRef.current = onError;
   // Documento salvo (ou fechado): remove a cópia na hora.
   const dirtyKeys = tabs.filter(t => t.dirty).map(t => backupKey(t.id)).join('|');
@@ -92,11 +93,12 @@ export function useAutoBackup(enabled: boolean, minutes: number, onError: (messa
     let failed = false;
     const timer = window.setInterval(async () => {
       for (const tab of tabsRef.current.filter(t => t.dirty)) {
-        const key = backupKey(tab.id), print = fingerprint(tab.document);
-        if (written.current.get(key) === print) continue;
+        // Compara com a última versão gravada por conteúdo (sem transformar o documento inteiro em texto).
+        const key = backupKey(tab.id), last = written.current.get(key);
+        if (last && sameDocument(last, tab.document)) continue;
         try {
           await backupStore.write(key, { name: tab.file?.name.replace(/\.(?:gfxs|vectorstudio)$/i, '') ?? tab.document.name, path: tab.file?.path, saved: Date.now() }, serializeProject(tab.document));
-          written.current.set(key, print); failed = false;
+          written.current.set(key, tab.document); failed = false;
         } catch (error) {
           if (!failed) errorRef.current(`Backup automático falhou: ${error instanceof Error ? error.message : 'erro desconhecido'}.`);
           failed = true;

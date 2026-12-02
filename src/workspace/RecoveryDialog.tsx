@@ -22,7 +22,7 @@ export function RecoveryDialog() {
         const document = parseProject(await backupStore.read(entry.key));
         latest.current.openTab({ ...document, name: entry.name }, null);
         // Marca como alterado: o conteúdo recuperado ainda não está salvo em nenhum arquivo.
-        latest.current.markSaved('recuperado');
+        latest.current.markSaved(null);
         await new Promise(r => setTimeout(r, 80));
         await backupStore.remove(entry.key);
       } catch (e) { failed.push(`${entry.name}: ${e instanceof Error ? e.message : 'falha'}`); }

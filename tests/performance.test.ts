@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createObject, type VectorObject } from '../src/document/model.ts';
+import { createDocument, createObject, type VectorObject } from '../src/document/model.ts';
+import { createHistory, fingerprint, historyReducer as reduce, isDirty, sameDocument } from '../src/state/history.ts';
 import { clipContents, selectionIds, selectionUnitCount } from '../src/geometry/objectTransforms.ts';
 import { booleanSelectionError } from '../src/geometry/booleanSelection.ts';
 import { contentsByFrame, directContents } from '../src/geometry/powerClip.ts';
@@ -38,6 +39,60 @@ test('seleção com milhares de objetos é calculada em tempo linear', () => {
   assert.equal(selectionUnitCount(objects, ids), 2500);
   assert.ok(booleanSelectionError(objects, ids));
   assert.ok(performance.now() - t < 500, 'deveria levar bem menos de meio segundo');
+});
+
+test('histórico compara por conteúdo sem impressão digital: gesto sem efeito não cria etapa', () => {
+  const a = box('a'), b = box('b');
+  let state = createHistory({ ...createDocument(), objects: [a, b] });
+  // Mesmo conteúdo com objetos novos (referências diferentes) não é alteração.
+  state = reduce(state, { type: 'begin' });
+  state = reduce(state, { type: 'edit', action: { type: 'update', id: 'a', patch: { x: 5 } } });
+  state = reduce(state, { type: 'edit', action: { type: 'update', id: 'a', patch: { x: 0 } } });
+  state = reduce(state, { type: 'commit' });
+  assert.equal(state.past.length, 0);
+  assert.equal(isDirty(state), false);
+  state = reduce(state, { type: 'edit', action: { type: 'set-objects', objects: [{ ...a }, { ...b }] } });
+  assert.equal(state.past.length, 0, 'cópia idêntica não entra no Desfazer');
+  state = reduce(state, { type: 'edit', action: { type: 'update', id: 'b', patch: { fill: '#ff0000' } } });
+  assert.equal(state.past.length, 1);
+  assert.equal(isDirty(state), true);
+  state = reduce(state, { type: 'saved', snapshot: state.present });
+  assert.equal(isDirty(state), false);
+  state = reduce(state, { type: 'undo' });
+  assert.equal(isDirty(state), true);
+  state = reduce(state, { type: 'redo' });
+  assert.equal(isDirty(state), false);
+  // Documento recuperado de backup: sempre alterado até ser salvo.
+  state = reduce(state, { type: 'saved', snapshot: null });
+  assert.equal(isDirty(state), true);
+  // Impressão digital antiga (texto) continua aceita.
+  state = reduce(state, { type: 'saved', snapshot: fingerprint(state.present) });
+  assert.equal(isDirty(state), false);
+});
+
+test('sameDocument segue o critério da impressão digital', () => {
+  const doc = { ...createDocument(), objects: [box('a')] };
+  assert.equal(sameDocument(doc, { ...doc }), true);
+  assert.equal(sameDocument(doc, { ...doc, name: 'Outro' }), false);
+  assert.equal(sameDocument(doc, { ...doc, objects: [{ ...doc.objects[0], x: 1 }] }), false);
+  assert.equal(sameDocument(doc, { ...doc, objects: [] }), false);
+  assert.equal(sameDocument(doc, { ...doc, guides: undefined }), fingerprint(doc) === fingerprint({ ...doc, guides: undefined }));
+  // Páginas: trocar a página ativa não altera o conteúdo.
+  const paged = { ...doc, pages: [{ id: 'p1', name: 'Um', objects: [] }, { id: 'p2', name: 'Dois', objects: [box('b')] }], page: 0 };
+  const other = { ...paged, objects: paged.pages[1].objects, pages: [{ ...paged.pages[0], objects: doc.objects }, { ...paged.pages[1], objects: [] }], page: 1 };
+  assert.equal(fingerprint(paged), fingerprint(other));
+  assert.equal(sameDocument(paged, other), true);
+  assert.equal(sameDocument(paged, { ...other, pages: [other.pages[0], { ...other.pages[1], name: 'Três' }] }), false);
+});
+
+test('edição de um objeto em documento grande não serializa o documento inteiro', () => {
+  const objects = Array.from({ length: 3000 }, (_, i) => ({ ...box('o' + i), commands: undefined, name: 'x'.repeat(2000) }));
+  let state = createHistory({ ...createDocument(), objects });
+  const t = performance.now();
+  for (let i = 0; i < 50; i++) state = reduce(state, { type: 'edit', action: { type: 'update', id: 'o7', patch: { x: i + 1 } } });
+  for (let i = 0; i < 50; i++) isDirty(state);
+  assert.equal(state.past.length, 50);
+  assert.ok(performance.now() - t < 1000, `50 edições levaram ${Math.round(performance.now() - t)} ms`);
 });
 
 test('contentsByFrame devolve o mesmo conteúdo direto que directContents', () => {

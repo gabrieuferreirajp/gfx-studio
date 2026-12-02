@@ -5,7 +5,6 @@ import { flushSync } from 'react-dom';
 import { desktop } from '../io/desktop';
 import { documentFromConverted, externalKind, openExternal, pdfDocuments, multiPageDocument } from '../io/importDocument';
 import type { VectorDocument } from '../document/model';
-import { fingerprint } from './history';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { pageList } from '../document/pages';
 import { exportScene, toSvg } from '../io/exporters';
@@ -107,7 +106,7 @@ export function useProjectFiles() {
         anchor.href = url; anchor.download = `${document.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_') || 'Projeto'}.gfxs`;
         window.document.body.appendChild(anchor); anchor.click(); anchor.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-        latest.current.markSaved(fingerprint(document));
+        latest.current.markSaved(document);
         setError(false); flashSaved();
         return true;
       }
@@ -115,7 +114,7 @@ export function useProjectFiles() {
       const result = await desktop.saveProject(source, fileRef.current?.path ?? null, fileRef.current?.name.replace(/\.(?:gfxs|vectorstudio)$/i, '') ?? document.name, saveAs, backupOnSave.current);
       if (!result.ok) { if (!result.canceled) throw new Error(result.error); return false; }
       setFile({ path: result.path, name: result.name }); rememberRecent(result.path, result.name); void rememberThumbnail(result.path, latest.current.document);
-      latest.current.markSaved(fingerprint(document));
+      latest.current.markSaved(document);
       setError(false); flashSaved();
       return true;
     } catch (cause) { report(cause, 'Não foi possível salvar o projeto.'); return false; }

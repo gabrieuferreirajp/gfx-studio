@@ -9,7 +9,7 @@ import { updateText } from '../text/textLayout';
 import { browserMeasure } from '../text/textMeasure';
 
 import { blendObjects, effectSelectionError, type SweepParams } from '../geometry/effects';
-import { createHistory, fingerprint, historyReducer, isDirty, type HistoryState } from './history';
+import { createHistory, historyReducer, isDirty, sameDocument, type HistoryState } from './history';
 import { activePage, deletePage, duplicatePage, insertPage, movePage, pageList, renamePage } from '../document/pages';
 import type { Viewport } from '../document/viewport';
 import { runBoolean } from '../geometry/booleanClient';
@@ -98,7 +98,7 @@ interface EditorState {
   canRedo: boolean;
   dirty: boolean;
   setDraftPending: (pending: boolean) => void;
-  markSaved: (snapshot: string) => void;
+  markSaved: (snapshot: VectorDocument | string | null) => void;
   loadDocument: (document: VectorDocument) => void;
   viewport: Viewport;
   setViewport: React.Dispatch<React.SetStateAction<Viewport>>;
@@ -520,6 +520,6 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     if (selectedIds !== rawSelection) changeSelection(selectedIds);
   }, [selectedIds]); // eslint-disable-line react-hooks/exhaustive-deps
   function loadDocument(document: VectorDocument) { send({ type: 'load', document }); setClipEdit(null); select(null); setTool('select'); fitToScreen(); }
-  return <Context.Provider value={{ document, dispatch, amend: action => send({ type: 'amend', action }), tool, setTool, selectedId, selectedIds, chooseObject, objectCommand, clipCommand, lockCommand, clipPick, pickClipFrame, breakApartCommand, combineCommand, nudge, recordTransform, transformCommand, repeatCommand, clipEdit, addObjects, booleanCommand, cutCommand, booleanBusy, booleanMessage, setMessage: setBooleanMessage, select, setSelection: ids => { changeSelection(ids); selectNode(null); }, selectedNode, selectedNodes, setSelectedNodes, selectNode, fill, setFill, outline, setOutline, outlineWidth, setOutlineWidth, shapeOptions, setShapeOptions, textStyle, setTextStyle, outlineCommand, convertCurvesCommand, effectCommand, linkedEffect, nodeMirror, setNodeMirror, removeSelected, beginEdit, commitEdit, undo, redo, canUndo: draftPending || history.past.length > 0 || (history.transaction !== null && fingerprint(history.transaction) !== fingerprint(document)), canRedo: history.future.length > 0 && !(history.transaction && fingerprint(history.transaction) !== fingerprint(document)), dirty: draftPending || isDirty(history), setDraftPending, markSaved: snapshot => send({ type: 'saved', snapshot }), loadDocument, viewport, setViewport, fitRequest, fitToScreen, goToPage, pageCommand, tabs, activeTab, openTab, switchTab, closeTab, closeAllTabs, file, setFile, anyDirty: tabs.some(t => t.dirty) }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ document, dispatch, amend: action => send({ type: 'amend', action }), tool, setTool, selectedId, selectedIds, chooseObject, objectCommand, clipCommand, lockCommand, clipPick, pickClipFrame, breakApartCommand, combineCommand, nudge, recordTransform, transformCommand, repeatCommand, clipEdit, addObjects, booleanCommand, cutCommand, booleanBusy, booleanMessage, setMessage: setBooleanMessage, select, setSelection: ids => { changeSelection(ids); selectNode(null); }, selectedNode, selectedNodes, setSelectedNodes, selectNode, fill, setFill, outline, setOutline, outlineWidth, setOutlineWidth, shapeOptions, setShapeOptions, textStyle, setTextStyle, outlineCommand, convertCurvesCommand, effectCommand, linkedEffect, nodeMirror, setNodeMirror, removeSelected, beginEdit, commitEdit, undo, redo, canUndo: draftPending || history.past.length > 0 || (history.transaction !== null && !sameDocument(history.transaction, document)), canRedo: history.future.length > 0 && !(history.transaction && !sameDocument(history.transaction, document)), dirty: draftPending || isDirty(history), setDraftPending, markSaved: snapshot => send({ type: 'saved', snapshot }), loadDocument, viewport, setViewport, fitRequest, fitToScreen, goToPage, pageCommand, tabs, activeTab, openTab, switchTab, closeTab, closeAllTabs, file, setFile, anyDirty: tabs.some(t => t.dirty) }}>{children}</Context.Provider>;
 }
 export function useEditor() { const state = useContext(Context); if (!state) throw new Error('EditorProvider ausente'); return state; }
