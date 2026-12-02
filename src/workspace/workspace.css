@@ -582,6 +582,7 @@ button:hover:not(:disabled)>.menu-icon,button:focus-visible>.menu-icon{color:var
 .step-axis{border:1px solid var(--border);border-radius:4px;padding:6px 8px;display:flex;flex-direction:column;gap:5px}
 .step-axis legend{font-weight:600;padding:0 4px}.step-axis label{display:flex;align-items:center;gap:6px;justify-content:space-between}.step-axis input{width:80px}
 .reduce-nodes{display:inline-flex;align-items:center;gap:4px;font-size:11px}.reduce-nodes input{width:70px}
+.node-bulge{display:inline-flex;align-items:center;gap:3px;font-size:11px}.node-bulge input{width:52px}
 
 /* Painel Objetos: olho de ocultar, linha oculta esmaecida e marcação de onde o objeto arrastado vai cair. */
 .object-row{position:relative}.object-row .object-eye{border:0;background:none;color:var(--muted);padding:2px;display:grid;place-items:center}

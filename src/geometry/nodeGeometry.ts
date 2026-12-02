@@ -537,6 +537,34 @@ export function bulgeSegments(path: EditablePath, indexes: number[], percent: nu
   }
   return { ...path, nodes };
 }
+/** Direção de cada uma das 8 alças em volta dos nós: 0 sup. esq., 1 topo, 2 sup. dir., 3 direita, 4 inf. dir., 5 base, 6 inf. esq., 7 esquerda. */
+export const nodeBoxHandles: [number, number][] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+/**
+ * Matriz de um arraste nas alças dos nós. Esticar/escalar: cantos escalam proporcionalmente a partir do canto
+ * oposto, lados esticam a partir do lado oposto (`center`: a partir do centro). Girar/inclinar: cantos giram em
+ * volta do centro pelo ângulo que o ponteiro descreve; lados inclinam ao longo do lado (deslocamento ÷ meia caixa).
+ */
+export function nodeBoxMatrix(box: { x: number; y: number; width: number; height: number }, handle: number, mode: 'scale' | 'rotate', start: Point, point: Point, center = false): [number, number, number, number, number, number] {
+  const [hx, hy] = nodeBoxHandles[handle] ?? [0, 0], c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const around = (o: Point, a: number, b: number, cc: number, d: number): [number, number, number, number, number, number] => [a, b, cc, d, o.x - a * o.x - cc * o.y, o.y - b * o.x - d * o.y];
+  if (mode === 'scale') {
+    // A referência é onde o arraste começou (a alça fica um pouco fora da caixa): sem salto no primeiro movimento.
+    const anchor = center ? c : { x: c.x - hx * box.width / 2, y: c.y - hy * box.height / 2 }, grip = start;
+    const ratio = (v: number, v0: number) => Math.abs(v0) > 1e-9 ? v / v0 : 1;
+    if (hx && hy) {
+      const v0 = { x: grip.x - anchor.x, y: grip.y - anchor.y }, len = v0.x * v0.x + v0.y * v0.y;
+      const s = len > 1e-12 ? ((point.x - anchor.x) * v0.x + (point.y - anchor.y) * v0.y) / len : 1;
+      return around(anchor, s, 0, 0, s);
+    }
+    return around(anchor, hx ? ratio(point.x - anchor.x, grip.x - anchor.x) : 1, 0, 0, hy ? ratio(point.y - anchor.y, grip.y - anchor.y) : 1);
+  }
+  if (hx && hy) {
+    const a = Math.atan2(point.y - c.y, point.x - c.x) - Math.atan2(start.y - c.y, start.x - c.x), cos = Math.cos(a), sin = Math.sin(a);
+    return around(c, cos, sin, -sin, cos);
+  }
+  if (hy) return box.height > 1e-9 ? around(c, 1, 0, (point.x - start.x) * hy * 2 / box.height, 1) : [1, 0, 0, 1, 0, 0];
+  return box.width > 1e-9 ? around(c, 1, (point.y - start.y) * hx * 2 / box.width, 0, 1) : [1, 0, 0, 1, 0, 0];
+}
 /** Tab / Shift+Tab: o nó seguinte ou o anterior da curva, dando a volta. Home/End: o primeiro ou o último. */
 export function stepNode(path: EditablePath, current: number | null, step: 'next' | 'previous' | 'first' | 'last'): number | null {
   const n = path.nodes.length;

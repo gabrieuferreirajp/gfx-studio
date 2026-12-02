@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addNodesAt, bulgeSegments, decodePath, elasticMove, encodePath, extendToClose, nodesBounds, pointOnSegment, reverseDirection, segmentPoints, segmentsOfNodes, segmentsToCurve, segmentsToLine, stepNode, transformNodes, type EditablePath, type EditableNode } from '../src/geometry/nodeGeometry.ts';
+import { addNodesAt, bulgeSegments, decodePath, elasticMove, encodePath, extendToClose, nodeBoxMatrix, nodesBounds, pointOnSegment, reverseDirection, segmentPoints, segmentsOfNodes, segmentsToCurve, segmentsToLine, stepNode, transformNodes, type EditablePath, type EditableNode } from '../src/geometry/nodeGeometry.ts';
 import { createPathObject } from '../src/geometry/pathGeometry.ts';
 
 const n = (x: number, y: number, extra: Partial<EditableNode> = {}): EditableNode => ({ x, y, mode: 'corner', ...extra });
@@ -64,6 +64,21 @@ test('Esticar e girar nós: só os marcados mudam, com as alças', () => {
   assert.deepEqual(scaled.nodes[0].outgoing, { x: 20, y: 0 });
   assert.equal(scaled.nodes[2], p.nodes[2]);
   assert.deepEqual(nodesBounds(p, [1, 2]), { x: 100, y: 0, width: 0, height: 100 });
+});
+
+test('alças dos nós: escalar pelo canto oposto, esticar pelo lado, girar e inclinar pelo centro', () => {
+  const box = { x: 0, y: 0, width: 100, height: 50 }, at = (m: number[], x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  // Canto inf. dir. arrastado de (100,50) para (200,100): dobra a partir de (0,0).
+  assert.deepEqual(at(nodeBoxMatrix(box, 4, 'scale', { x: 100, y: 50 }, { x: 200, y: 100 }), 100, 50), [200, 100]);
+  assert.deepEqual(at(nodeBoxMatrix(box, 4, 'scale', { x: 100, y: 50 }, { x: 200, y: 100 }), 0, 0), [0, 0]);
+  // Lado direito: só a largura; com centro, os dois lados se afastam.
+  assert.deepEqual(at(nodeBoxMatrix(box, 3, 'scale', { x: 100, y: 25 }, { x: 150, y: 80 }), 100, 50), [150, 50]);
+  assert.deepEqual(at(nodeBoxMatrix(box, 3, 'scale', { x: 100, y: 25 }, { x: 150, y: 25 }, true), 0, 0), [-50, 0]);
+  // Girar 90° em volta do centro (50,25).
+  const r = at(nodeBoxMatrix(box, 2, 'rotate', { x: 100, y: 25 }, { x: 50, y: 75 }), 100, 25); near(r[0], 50); near(r[1], 75);
+  // Inclinar pelo topo: o topo anda 10 para a direita e a base 10 para a esquerda.
+  const sk = nodeBoxMatrix(box, 1, 'rotate', { x: 50, y: 0 }, { x: 60, y: 0 });
+  near(at(sk, 0, 0)[0], 10); near(at(sk, 0, 50)[0], -10);
 });
 
 test('Modo elástico: o nó arrastado anda inteiro e o mais longe, a metade', () => {
