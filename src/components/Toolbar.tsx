@@ -9,7 +9,7 @@ import { ShapeGallery } from '../workspace/ShapeGallery';
 import { SocialMediaDialog } from '../workspace/SocialMediaDialog';
 import { createObject, type Tool } from '../document/model';
 import { NodeToolIcon, LayerMaskIcon, DropShadowIcon, TransparencyIcon, SocialMediaIcon, TextToolIcon } from './ToolIcons';
-import { Stamp, Brush } from 'lucide-react';
+import { Stamp, Brush, Combine } from 'lucide-react';
 import { Crop, Slice, ScissorsLineDashed, Eraser, Frame, Rotate3d, Grid2x2, MoveHorizontal, DraftingCompass, Scaling, MessageSquareText, PaintBucket, Cable, CornerDownRight, Route, Lasso } from 'lucide-react';
 // Atalhos e agrupamento seguem a caixa de ferramentas do CorelDRAW (F5–F10, Y, A, D, Z, H).
 // `flyout`: ferramentas que dividem o mesmo botão (menu suspenso com triângulo, como no Corel).
@@ -21,6 +21,7 @@ export const toolItems = [
   { id: 'lasso', label: 'Laço poligonal (cortar)', key: '', icon: Lasso, group: 0, flyout: 'crop' },
   { id: 'virtualDelete', label: 'Excluir segmento virtual', key: '', icon: ScissorsLineDashed, group: 0, flyout: 'crop' },
   { id: 'eraser', label: 'Borracha', key: 'X', icon: Eraser, group: 0, flyout: 'crop' },
+  { id: 'shapeBuilder', label: 'Construtor de formas', key: '', icon: Combine, group: 0, flyout: 'crop' },
   { id: 'zoom', label: 'Zoom', key: 'Z', icon: ZoomIn, group: 1, flyout: 'zoom' },
   { id: 'pan', label: 'Mão (mover vista)', key: 'H', icon: Hand, group: 1, flyout: 'zoom' },
   { id: 'line', label: 'Linha de dois pontos', key: '', icon: Minus, group: 2, flyout: 'curve' },

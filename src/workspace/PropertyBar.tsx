@@ -8,6 +8,7 @@ import {CloneStampControls} from '../components/useCloneStamp';
 import {PaintBrushControls} from '../components/usePaintBrush';
 import {ZoomControls} from '../components/ZoomControls';
 import {LassoControls} from '../components/useCutTools';
+import {ShapeBuilderControls} from '../components/useShapeBuilder';
 import {useWorkspace} from './WorkspaceContext';
 import {CornerControls,NodeToolbar} from '../components/ShapeControls';
 import {canConvertToCurves} from '../geometry/convertCurves';
@@ -48,6 +49,7 @@ export function PropertyBar(){
   :tool==='smartFill'?<SmartFillControls/>
   :tool==='dropShadow'||tool==='contour'||tool==='blockShadow'?<EffectToolControls tool={tool}/>
   :tool==='lasso'?<LassoControls/>
+  :tool==='shapeBuilder'?<ShapeBuilderControls/>
   :tool==='brush'?<PaintBrushControls/>
   :tool==='maskBrush'?<MaskBrushControls/>
   :tool==='cloneStamp'?<CloneStampControls/>
