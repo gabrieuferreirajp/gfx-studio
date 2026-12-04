@@ -1,4 +1,6 @@
-import {Group,Ungroup,PenLine,Spline as Curves} from 'lucide-react';
+import {Group,Ungroup,PenLine,SendToBack,Spline as Curves} from 'lucide-react';
+/** Ferramentas que desenham objetos novos (têm o botão Desenhar atrás). */
+const drawingTools=new Set<string>(['rectangle','ellipse','polygon','star','spiral','graph','line','pen','pentool','bspline','polyline','threepoint','freehand']);
 /** Desagrupar tudo: dois quadros separados com as setas para fora. */
 const UngroupAllIcon=()=><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M14 3h7v7M10 21H3v-7" strokeDasharray="2 2"/></svg>;
 import {SmartFillControls} from '../components/SmartFill';
@@ -42,6 +44,7 @@ export function PropertyBar(){
  const run=(action:()=>void)=>()=>{finishEditing();action();};
  return <div className="context-properties corel-bar" onFocus={e=>{if(e.target instanceof HTMLInputElement&&!e.target.closest('.text-controls, .outline-width'))beginEdit();}} onBlur={e=>{if(e.target instanceof HTMLInputElement&&!e.target.closest('.text-controls, .outline-width'))commitEdit();}}>
   <span className="context-tool visually-hidden">{toolItems.find(item=>item.id===tool)?.label}</span>
+  {drawingTools.has(tool)&&<button type="button" className={`command-icon draw-behind ${layout.drawBehind?'active':''}`} aria-pressed={layout.drawBehind} aria-label="Desenhar atrás" title="Desenhar atrás: o que você desenha entra atrás dos objetos selecionados (ou no fundo da camada), e não por cima de tudo" onClick={()=>setLayout(s=>({...s,drawBehind:!s.drawBehind}))}><SendToBack size={16}/></button>}
   {options.length>0?<span className="tool-options">{options.map(([key,label,min,max])=><label key={key}>{label}<input type="number" aria-label={label} min={min} max={max} value={shapeOptions[key]} onChange={e=>{if(e.target.value!=='')setShapeOptions(normalizeShapeOptions({...shapeOptions,[key]:Number(e.target.value)}));}}/></label>)}</span>
   :tool==='transparency'?<TransparencyControls compact/>
   :tool==='envelope'||tool==='perspective'?<DeformControls mode={tool}/>

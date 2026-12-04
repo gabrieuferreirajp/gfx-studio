@@ -8,11 +8,11 @@ import { flatten } from '../io/exporters.ts';
  * mostra o que encostou. Cada objeto guarda os seus pontos (por identidade, como o resto do editor): só o objeto que
  * mudou é recalculado enquanto se arrasta.
  */
-export type SnapKind = 'node' | 'mid' | 'center' | 'edge' | 'page';
+export type SnapKind = 'node' | 'quadrant' | 'cross' | 'mid' | 'center' | 'edge' | 'page';
 export interface Snap { x: number; y: number; kind: SnapKind }
 export interface SnapEntry { id: string; points: Snap[]; segments: number[]; x1: number; y1: number; x2: number; y2: number }
 /** Nome de cada tipo de encaixe, como aparece junto ao ponteiro. */
-export const snapLabels: Record<SnapKind, string> = { node: 'Nó', mid: 'Meio', center: 'Centro', edge: 'Borda', page: 'Página' };
+export const snapLabels: Record<SnapKind, string> = { node: 'Nó', quadrant: 'Quadrante', cross: 'Interseção', mid: 'Meio', center: 'Centro', edge: 'Borda', page: 'Página' };
 const MAX_SEGMENTS = 20000;
 const cache = new WeakMap<VectorObject, SnapEntry | null>();
 
@@ -27,12 +27,12 @@ export function snapEntry(o: VectorObject): SnapEntry | null {
     const add = (x: number, y: number, kind: SnapKind) => { const key = `${kind}:${x.toFixed(3)}:${y.toFixed(3)}`; if (!seen.has(key)) { seen.add(key); points.push({ x, y, kind }); } };
     let cx = 0, cy = 0, sx = 0, sy = 0, curves = 0;
     for (const c of commands) {
-      if (c.type === 'M') { cx = sx = c.x; cy = sy = c.y; add(cx, cy, 'node'); continue; }
+      if (c.type === 'M') { cx = sx = c.x; cy = sy = c.y; add(cx, cy, o.type === 'ellipse' ? 'quadrant' : 'node'); continue; }
       if (c.type === 'Z') { if (Math.hypot(cx - sx, cy - sy) > 1e-6) add((cx + sx) / 2, (cy + sy) / 2, 'mid'); cx = sx; cy = sy; continue; }
       if (c.type === 'L') add((cx + c.x) / 2, (cy + c.y) / 2, 'mid');
       // A elipse tem 16 arcos: só os quatro pontos cardeais são nós de verdade.
       else if (o.type === 'ellipse' && ++curves % 4 !== 0) { cx = c.x; cy = c.y; continue; }
-      add(c.x, c.y, 'node'); cx = c.x; cy = c.y;
+      add(c.x, c.y, o.type === 'ellipse' ? 'quadrant' : 'node'); cx = c.x; cy = c.y;
     }
     const segments: number[] = [];
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
@@ -62,7 +62,7 @@ export function snapEntries(objects: VectorObject[], page: { width: number; heig
   }
   return out;
 }
-const rank: Record<SnapKind, number> = { node: 0, page: 0, center: 1, mid: 1, edge: 2 };
+const rank: Record<SnapKind, number> = { node: 0, page: 0, quadrant: 0, cross: 0.5, center: 1, mid: 1, edge: 2 };
 /**
  * O encaixe mais forte perto de `p` (distância até `threshold`): nó/canto antes de meio e centro, e estes antes da borda.
  * Dentro do mesmo tipo vale o mais perto. `null` se nada está ao alcance.
@@ -81,5 +81,49 @@ export function snapToEntries(p: { x: number; y: number }, entries: SnapEntry[],
       if (d <= threshold && better('edge', d)) best = { x, y, kind: 'edge', d };
     }
   }
+  // Interseção: onde dois lados de contornos se cruzam perto do ponteiro (só se não há nó, quadrante ou canto mais forte).
+  if (!best || rank[best.kind] > rank.cross) {
+    const cross = nearestCrossing(p, entries, threshold);
+    if (cross && better('cross', cross.d)) best = { ...cross, kind: 'cross' };
+  }
   return best && { x: best.x, y: best.y, kind: best.kind };
+}
+const MAX_NEAR = 60;
+function nearestCrossing(p: { x: number; y: number }, entries: SnapEntry[], threshold: number): { x: number; y: number; d: number } | null {
+  const near: { e: number; i: number; ax: number; ay: number; bx: number; by: number }[] = [];
+  for (let k = 0; k < entries.length && near.length < MAX_NEAR; k++) {
+    const e = entries[k];
+    if (p.x < e.x1 - threshold || p.x > e.x2 + threshold || p.y < e.y1 - threshold || p.y > e.y2 + threshold) continue;
+    const s = e.segments;
+    for (let i = 0; i < s.length && near.length < MAX_NEAR; i += 4) {
+      const ax = s[i], ay = s[i + 1], bx = s[i + 2], by = s[i + 3], dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+      const t = l ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / l)) : 0;
+      if (Math.hypot(ax + dx * t - p.x, ay + dy * t - p.y) <= threshold) near.push({ e: k, i: i / 4, ax, ay, bx, by });
+    }
+  }
+  let best: { x: number; y: number; d: number } | null = null;
+  for (let a = 0; a < near.length; a++) for (let b = a + 1; b < near.length; b++) {
+    const u = near[a], v = near[b];
+    // Lados vizinhos do mesmo contorno se encontram num vértice (isso é nó, não cruzamento).
+    if (u.e === v.e && Math.abs(u.i - v.i) <= 1) continue;
+    const rx = u.bx - u.ax, ry = u.by - u.ay, sx = v.bx - v.ax, sy = v.by - v.ay, den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((v.ax - u.ax) * sy - (v.ay - u.ay) * sx) / den, w = ((v.ax - u.ax) * ry - (v.ay - u.ay) * rx) / den;
+    if (t < 0 || t > 1 || w < 0 || w > 1) continue;
+    const x = u.ax + rx * t, y = u.ay + ry * t, d = Math.hypot(x - p.x, y - p.y);
+    if (d <= threshold && (!best || d < best.d)) best = { x, y, d };
+  }
+  return best;
+}
+/** Guia de alinhamento: o ponteiro fica na mesma linha (vertical ou horizontal) de um ponto de outro objeto. */
+export interface AlignHit { x: number | null; y: number | null; fromX: Snap | null; fromY: Snap | null }
+export function alignWith(p: { x: number; y: number }, entries: SnapEntry[], threshold: number): AlignHit | null {
+  let bx: { d: number; q: Snap } | null = null, by: { d: number; q: Snap } | null = null;
+  for (const e of entries) for (const q of e.points) {
+    if (q.kind === 'mid') continue;
+    const dx = Math.abs(q.x - p.x), dy = Math.abs(q.y - p.y);
+    if (dx <= threshold && (!bx || dx < bx.d)) bx = { d: dx, q };
+    if (dy <= threshold && (!by || dy < by.d)) by = { d: dy, q };
+  }
+  return bx || by ? { x: bx ? bx.q.x : null, y: by ? by.q.y : null, fromX: bx?.q ?? null, fromY: by?.q ?? null } : null;
 }

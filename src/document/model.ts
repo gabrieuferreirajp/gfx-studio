@@ -230,6 +230,16 @@ export function recordPalette(before: VectorDocument, after: VectorDocument): Ve
   const added = [...usedColors(after.objects)].filter(c => !old.has(c) && !palette.includes(c));
   return added.length ? { ...after, palette: [...palette, ...added].slice(-1000) } : after;
 }
+/**
+ * Desenhar atrás (CorelDRAW e TraceDraw): o que se desenha entra atrás dos objetos escolhidos; sem nenhum escolhido, no fundo
+ * da camada, em vez de por cima de tudo. `anchors`: os selecionados no começo do gesto.
+ */
+export function insertBehind(base: VectorObject[], created: VectorObject[], anchors: string[]): VectorObject[] {
+  const chosen = new Set(anchors), first = base.findIndex(o => chosen.has(o.id));
+  const layer = created[0]?.layer, back = layer === undefined ? 0 : Math.max(0, base.findIndex(o => o.layer === layer));
+  const at = first >= 0 ? first : back;
+  return [...base.slice(0, at), ...created, ...base.slice(at)];
+}
 export function documentReducer(document: VectorDocument, action: DocumentAction): VectorDocument {
   return normalizeLayers(recordPalette(document, applyAction(document, action)));
 }

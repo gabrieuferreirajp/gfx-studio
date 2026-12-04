@@ -14,6 +14,10 @@ export interface WorkspaceLayout { version:1; theme:'light'|'dark'; compact:bool
   lockRatio:boolean; lockCorners:boolean;
   /** Painel Caractere (como no Photoshop) ao editar ou escolher um texto; o × esconde, Texto › Painel Caractere volta. */
   characterPanelOpen:boolean;
+  /** Exibir › Estrutura de arame (Shift+F9): só os contornos, sem preenchimentos, efeitos nem bitmaps. Vale só nesta sessão (não é salvo). */
+  wireframe:boolean;
+  /** Desenhar atrás: o que se desenha entra atrás da seleção (ou no fundo da camada). Vale só nesta sessão (não é salvo). */
+  drawBehind:boolean;
   /** Janela encaixada à direita (Propriedades/Objetos) aberta; fechada mostra só as abas verticais, como no CorelDRAW. */
   inspectorOpen:boolean;
   /** Exibir: grade do documento (espaçamento em px do documento) e linhas-guia; Alinhar a: grade, guias. */
@@ -26,7 +30,7 @@ export interface WorkspaceLayout { version:1; theme:'light'|'dark'; compact:bool
   autoBackup:boolean; autoBackupMinutes:number; backupOnSave:boolean }
 export function defaultLayout():WorkspaceLayout {
   const panel=(dock:Dock,x=120,y=120):PanelLayout=>({dock,visible:true,x,y});
-  return {version:1,theme:'light',compact:true,rulers:true,inspectorWidth:280,locked:false,smartGuides:true,iconSize:'medium',paletteMode:'rgb',openPalettes:['cmyk'],nudge:9.6,superNudge:19.2,microNudge:4.8,lockRatio:false,lockCorners:true,characterPanelOpen:false,inspectorOpen:false,grid:false,gridSize:37.795,guides:true,snapGrid:false,snapGuides:true,eraserSize:18.9,dimPrecision:-1,dimShowUnit:true,dimFontSize:10,autoBackup:true,autoBackupMinutes:10,backupOnSave:true,panels:{standard:panel('top'),property:panel('top',150,160),tools:panel('left',80,150),inspector:panel('right',500,160),palette:panel('right',900,160),documentPalette:panel('bottom',200,400)}};
+  return {version:1,theme:'light',compact:true,rulers:true,inspectorWidth:280,locked:false,smartGuides:true,iconSize:'medium',paletteMode:'rgb',openPalettes:['cmyk'],nudge:9.6,superNudge:19.2,microNudge:4.8,lockRatio:false,lockCorners:true,characterPanelOpen:false,wireframe:false,drawBehind:false,inspectorOpen:false,grid:false,gridSize:37.795,guides:true,snapGrid:false,snapGuides:true,eraserSize:18.9,dimPrecision:-1,dimShowUnit:true,dimFontSize:10,autoBackup:true,autoBackupMinutes:10,backupOnSave:true,panels:{standard:panel('top'),property:panel('top',150,160),tools:panel('left',80,150),inspector:panel('right',500,160),palette:panel('right',900,160),documentPalette:panel('bottom',200,400)}};
 }
 export function parseLayout(source:string|null):WorkspaceLayout {
   const fallback=defaultLayout();

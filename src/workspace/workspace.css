@@ -753,3 +753,7 @@ body.picking-source .canvas-viewport{cursor:copy}
 .snap-pulse{fill:none;stroke-width:3;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center;animation:snap-pulse .38s ease-out forwards}
 @keyframes snap-pulse{from{transform:scale(1);opacity:.95}to{transform:scale(4);opacity:0}}
 @media (prefers-reduced-motion:reduce){.snap-pulse{animation:none;opacity:0}}
+/* Estrutura de arame (Shift+F9): todo objeto vira um fio preto fino, sem preenchimento, efeito, transparência nem bitmap; bitmaps ficam como sombra fraca. */
+.canvas-viewport.wireframe .vector-object,.canvas-viewport.wireframe .vector-object *{fill:none!important;stroke:#111!important;stroke-width:1px!important;vector-effect:non-scaling-stroke;opacity:1!important;filter:none!important;mask:none!important;mix-blend-mode:normal!important}
+.canvas-viewport.wireframe .vector-object image{opacity:.16!important;stroke:none!important}
+.align-guides line{stroke:#00a99d;stroke-width:1.2;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}

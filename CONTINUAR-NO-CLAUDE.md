@@ -25,6 +25,8 @@ Abra a pasta no Claude Code e peça para ler `CLAUDE.md` e este arquivo. Não re
 ## Ferramentas no estilo do TraceDraw (ramo melhorias/estilo-tracedraw)
 - Contorno e Linha de corte usam o motor `src/geometry/offsetGeometry.ts` (sem Paper.js, curvas lisas). Linha de corte: `src/geometry/cutLine.ts` + `src/workspace/CutLineDialog.tsx` (Ferramentas › Linha de corte), cor especial CutContour.
 - Construtor de formas (`shapeBuilder.ts`, `useShapeBuilder.tsx`), ferramenta Forma completa, Faca/Borracha (`cutGeometry.ts`), modo preto e branco com pontilhado (`OneBitDialog.tsx`), banner com bainha e ilhós (`banner.ts`), desempenho de seleção/zoom (`tests/performance.test.ts`).
+- Encaixe de pontos em objetos (`src/geometry/pointSnap.ts`, `src/components/SnapMarker.tsx`, `point()` do `Canvas.tsx`): nó, quadrante, interseção, meio, centro, borda e página, com marcador, ímã (captura 10 px, solta 16 px) e guias de alinhamento; vale para desenhar e editar nós (Alt desliga; "Alinhar a › Objetos" liga/desliga). Não cobre ainda tangente/perpendicular nem as alças de redimensionar.
+- Estrutura de arame (Shift+F9) e Desenhar atrás (botão na barra das ferramentas de desenho e Objeto › Desenhar atrás) valem só na sessão (`wireframe`/`drawBehind` em `layout.ts`, não salvos). Selecionar iguais, Inverter seleção e grupos 0–9 (Ctrl+número guarda, número seleciona, duas vezes enquadra, Alt soma; só na memória da sessão): `src/document/selectionTools.ts`.
 - O `smoke` só roda com o caminho do projeto entre aspas (a pasta agora é `GFX STUDIO`, com espaço).
 
 ## Pendências conhecidas

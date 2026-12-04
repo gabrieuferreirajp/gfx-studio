@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createObject, type VectorObject } from '../src/document/model.ts';
-import { pageEntry, snapEntries, snapEntry, snapLabels, snapToEntries } from '../src/geometry/pointSnap.ts';
+import { alignWith, pageEntry, snapEntries, snapEntry, snapLabels, snapToEntries } from '../src/geometry/pointSnap.ts';
 
 const rect = (id: string, x: number, y: number, w: number, h: number): VectorObject => ({ ...createObject('rectangle', x, y, '#ff0000'), id, width: w, height: h });
 const ellipse = (id: string, x: number, y: number, w: number, h: number): VectorObject => ({ ...createObject('ellipse', x, y, '#00ff00'), id, width: w, height: h });
@@ -27,9 +27,10 @@ test('encaixe: fora do alcance não encaixa', () => {
   assert.equal(snapToEntries({ x: 95, y: 95 }, entries, 8)?.kind, 'node', 'a 7,1 px do canto, dentro do alcance');
 });
 
-test('encaixe: a elipse tem só quatro nós (os pontos cardeais) e o centro', () => {
+test('encaixe: a elipse tem só quatro quadrantes (os pontos cardeais) e o centro', () => {
   const e = snapEntry(ellipse('e', 0, 0, 200, 100))!;
-  assert.equal(e.points.filter(p => p.kind === 'node').length, 4);
+  assert.equal(e.points.filter(p => p.kind === 'quadrant').length, 4);
+  assert.equal(e.points.filter(p => p.kind === 'node').length, 0);
   assert.ok(e.points.some(p => p.kind === 'center' && p.x === 100 && p.y === 50));
 });
 
@@ -59,7 +60,7 @@ test('encaixe: texto encaixa pela caixa e o resultado fica guardado por objeto',
 });
 
 test('encaixe: nomes dos tipos em português', () => {
-  assert.deepEqual(snapLabels, { node: 'Nó', mid: 'Meio', center: 'Centro', edge: 'Borda', page: 'Página' });
+  assert.deepEqual(snapLabels, { node: 'Nó', quadrant: 'Quadrante', cross: 'Interseção', mid: 'Meio', center: 'Centro', edge: 'Borda', page: 'Página' });
 });
 
 test('encaixe: 300 objetos, 1.000 consultas em bem menos de 1 segundo', () => {
@@ -69,4 +70,25 @@ test('encaixe: 300 objetos, 1.000 consultas em bem menos de 1 segundo', () => {
   for (let i = 0; i < 1000; i++) if (snapToEntries({ x: (i * 7) % 800, y: (i * 13) % 600 }, entries, 8)) hits++;
   const ms = performance.now() - t;
   assert.ok(ms < 500, `${ms.toFixed(0)} ms`); assert.ok(hits > 100);
+});
+
+test('encaixe: onde dois contornos se cruzam é uma interseção (e o vértice de um mesmo retângulo não conta)', () => {
+  const a = rect('a', 0, 100, 300, 40), b = rect('b', 100, 0, 40, 300), entries = snapEntries([a, b], page);
+  const hit = snapToEntries({ x: 103, y: 97 }, entries, 8);
+  assert.deepEqual(hit && { x: hit.x, y: hit.y, kind: hit.kind }, { x: 100, y: 100, kind: 'cross' });
+  assert.equal(snapToEntries({ x: 200, y: 98 }, snapEntries([a], page), 8)?.kind, 'edge', 'sem cruzamento só há borda');
+});
+
+test('encaixe: nó e quadrante ganham da interseção quando o ponteiro está em cima deles', () => {
+  const a = rect('a', 0, 100, 300, 40), b = rect('b', 100, 100, 40, 300), entries = snapEntries([a, b], page);
+  assert.equal(snapToEntries({ x: 102, y: 102 }, entries, 8)?.kind, 'node');
+});
+
+test('alinhamento: o ponteiro fica na mesma vertical ou horizontal de um canto de outro objeto', () => {
+  const entries = snapEntries([rect('a', 100, 100, 200, 100)], page);
+  const hit = alignWith({ x: 303, y: 400 }, entries, 8)!;
+  assert.equal(hit.x, 300); assert.equal(hit.y, null); assert.deepEqual(hit.fromX && { x: hit.fromX.x, y: hit.fromX.y }, { x: 300, y: 100 });
+  const both = alignWith({ x: 98, y: 203 }, entries, 8)!;
+  assert.equal(both.x, 100); assert.equal(both.y, 200);
+  assert.equal(alignWith({ x: 600, y: 700 }, entries, 8), null);
 });

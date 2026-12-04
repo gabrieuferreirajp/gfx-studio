@@ -30,6 +30,7 @@ import {NoiseDialog} from './workspace/NoiseDialog';
 import {OneBitDialog} from './workspace/OneBitDialog';
 import {BannerDialog} from './workspace/BannerDialog';
 import {CutLineDialog} from './workspace/CutLineDialog';
+import {hasSelectionGroup,recallSelectionGroup,storeSelectionGroup} from './document/selectionTools';
 import {ShapingDialogs,openShapingWindow} from './workspace/ShapingDialogs';
 import {PdfPagesDialog} from './workspace/PdfPagesDialog';
 import {PrintPreview} from './workspace/PrintPreview';
@@ -48,8 +49,8 @@ import {canConvertToCurves} from './geometry/convertCurves';
 import {externalKind,openExternal} from './io/importDocument';
 import {printDocument} from './io/print';
 import {createDocument, type VectorObject} from './document/model';
-import {screenToDocument} from './document/viewport';
-import {clipContents,selectedRoots,selectionUnits} from './geometry/objectTransforms';
+import {fitBounds,screenToDocument} from './document/viewport';
+import {boundsOf,clipContents,selectedRoots,selectionUnits} from './geometry/objectTransforms';
 import {CLIP_MARKER, imageObjectFromBlob, parseClip, serializeClip} from './io/clipboard';
 import {isBlocked} from './document/layers';
 import {TextToolsDialogs} from './workspace/TextToolsDialogs';
@@ -161,6 +162,19 @@ function Editor() {
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
       if (window.document.querySelector('.context-menu, dialog[open]:modal, .brush-picker')) return;
+      // Grupos de seleção 0 a 9 (como no TraceDraw): Ctrl+número guarda a seleção; o número seleciona de novo (duas vezes: enquadra); Alt+número soma à seleção.
+      if (/^[0-9]$/.test(e.key) && !e.shiftKey && !e.metaKey && !editable(e.target)) {
+        const ed = latest.current, n = Number(e.key);
+        if (e.ctrlKey && !e.altKey) { e.preventDefault(); if (!ed.selectedIds.length) { setMessage('Selecione objetos antes de guardar o grupo ' + n + '.'); return; } storeSelectionGroup(ed.document.id, n, ed.selectedIds); setMessage('Seleção guardada no grupo ' + n + ': aperte ' + n + ' para selecionar de novo (duas vezes enquadra), Alt+' + n + ' soma.'); return; }
+        if (!e.ctrlKey && hasSelectionGroup(ed.document.id, n)) {
+          e.preventDefault();
+          const ids = recallSelectionGroup(ed.document, n), current = [...ed.selectedIds].sort().join(), same = [...ids].sort().join() === current;
+          if (!ids.length) { setMessage('Os objetos do grupo ' + n + ' não existem mais ou estão bloqueados.'); return; }
+          if (same && !e.altKey) { const r = window.document.querySelector('.canvas-viewport')?.getBoundingClientRect(), chosen = new Set(ids); if (r) { finishEditing(); ed.setViewport(fitBounds(r.width, r.height, boundsOf(ed.document.objects.filter(o => chosen.has(o.id))))); } return; }
+          ed.setSelection(e.altKey ? [...new Set([...ed.selectedIds, ...ids])] : ids); setMessage('Grupo ' + n + ': ' + ids.length + ' objeto' + (ids.length === 1 ? '' : 's') + '.'); return;
+        }
+      }
+      if (e.key === 'F9' && e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setLayout(s => ({ ...s, wireframe: !s.wireframe })); return; }
       if (e.key === 'F9') { e.preventDefault(); setPreview(true); return; }
       // F4: zoom em todos os objetos (visão geral de tudo, como no CorelDRAW).
       if (e.key === 'F4' && !e.ctrlKey && !e.altKey && !e.shiftKey) { e.preventDefault(); if (!zoomToAllObjects(latest.current.document, latest.current.setViewport)) setMessage('O documento não tem objetos visíveis.'); return; }
