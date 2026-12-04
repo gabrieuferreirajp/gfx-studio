@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Printer, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEditor } from '../state/EditorContext';
 import { exportScene, toSvg } from '../io/exporters';
-import { pageList } from '../document/pages';
+import { pageList, pageSize } from '../document/pages';
 import { browserMeasure } from '../text/textMeasure';
 import { printDocument } from '../io/print';
 
@@ -18,7 +18,7 @@ export function PrintPreview() {
   const pages = useMemo(() => open ? pageList(document) : [], [open, document]);
   const url = useMemo(() => {
     const page = pages[index]; if (!page) return '';
-    const svg = toSvg(exportScene({ ...document, objects: page.objects, pages: undefined, page: undefined }, 'page', []), browserMeasure, '#ffffff');
+    const svg = toSvg(exportScene({ ...document, artboard: pageSize(document, index), objects: page.objects, pages: undefined, page: undefined }, 'page', []), browserMeasure, '#ffffff');
     return URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   }, [pages, index, document]);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
@@ -33,11 +33,12 @@ export function PrintPreview() {
   }, [open, pages.length]);
   if (!open) return null;
   const mm = (px: number) => (px * 25.4 / 96).toFixed(1).replace('.', ',');
-  const style = zoom === 'fit' ? { maxWidth: '100%', maxHeight: '100%' } : { width: document.artboard.width * zoom, height: document.artboard.height * zoom };
+  const size = pageSize(document, Math.min(index, pages.length - 1));
+  const style = zoom === 'fit' ? { maxWidth: '100%', maxHeight: '100%' } : { width: size.width * zoom, height: size.height * zoom };
   return <div className="print-preview" role="dialog" aria-label="Visualização de impressão">
     <header>
       <strong>Visualização de impressão</strong>
-      <span className="print-preview-info">{document.name} · {mm(document.artboard.width)} × {mm(document.artboard.height)} mm</span>
+      <span className="print-preview-info">{document.name} · {mm(size.width)} × {mm(size.height)} mm</span>
       <span className="print-preview-tools">
         <button type="button" className="command-icon" aria-label="Página anterior" title="Página anterior (PgUp)" disabled={index === 0} onClick={() => setIndex(i => i - 1)}><ChevronLeft size={16} /></button>
         <span>Página {index + 1} de {pages.length}</span>

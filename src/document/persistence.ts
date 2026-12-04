@@ -311,7 +311,10 @@ export function parseProject(source: string): VectorDocument {
     if (!Array.isArray(data.pages) || data.pages.length < 1 || data.pages.length > 999) throw new Error('Lista de páginas inválida.');
     page = data.page === undefined ? 0 : number(data.page, 0, data.pages.length - 1);
     if (!Number.isInteger(page)) throw new Error('Página ativa inválida.');
-    pages = data.pages.map((value, i) => { const p = record(value); const list = parseObjects(p.objects, ids); if (i === page && list.length) throw new Error('Página ativa inválida.'); return { id: string(p.id, 128), name: string(p.name, 256), objects: list }; });
+    pages = data.pages.map((value, i) => { const p = record(value); const list = parseObjects(p.objects, ids); if (i === page && list.length) throw new Error('Página ativa inválida.'); const page: DocumentPage = { id: string(p.id, 128), name: string(p.name, 256), objects: list };
+      // Tamanho próprio da página (opcional, largura e altura juntas).
+      if (p.width !== undefined || p.height !== undefined) { page.width = number(p.width, 1, MAX_PAGE); page.height = number(p.height, 1, MAX_PAGE); }
+      return page; });
     if (new Set(pages.map(p => p.id)).size !== pages.length) throw new Error('O projeto contém páginas duplicadas.');
   }
   let palette: string[] | undefined;
@@ -358,7 +361,7 @@ export function parseProject(source: string): VectorDocument {
     symbols = data.symbols.map(value => { const s = record(value), list = parseObjects(s.objects, new Set()); if (!list.length || list.some(o => o.symbol)) throw new Error('Símbolo inválido.'); return { id: string(s.id, 128), name: string(s.name, 256), objects: list }; });
     if (new Set(symbols.map(s => s.id)).size !== symbols.length) throw new Error('Símbolos duplicados.');
   }
-  return { version: 1, ...(styles?{styles}:{}), ...(colorStyles?.length?{colorStyles}:{}), ...(symbols?{symbols}:{}), ...(data.unit?{unit:data.unit as DocumentUnit}:{}), ...(palette?{palette}:{}), ...(pages?{pages,page}:{}), ...(guides?{guides}:{}), ...(layers?{layers,activeLayer}:{}), id: string(data.id, 128), name: string(data.name, 256), artboard: { width: number(artboard.width, 1, MAX_PAGE), height: number(artboard.height, 1, MAX_PAGE) }, objects };
+  return { version: 1, ...(styles?{styles}:{}), ...(colorStyles?.length?{colorStyles}:{}), ...(symbols?{symbols}:{}), ...(data.unit?{unit:data.unit as DocumentUnit}:{}), ...(palette?{palette}:{}), ...(pages?{pages,page}:{}), ...(guides?{guides}:{}), ...(layers?{layers,activeLayer}:{}), id: string(data.id, 128), name: string(data.name, 256), artboard: pages?.[page]?.width ? { width: pages[page].width!, height: pages[page].height! } : { width: number(artboard.width, 1, MAX_PAGE), height: number(artboard.height, 1, MAX_PAGE) }, objects };
 }
 /**
  * Prévia gravada no começo do arquivo (`"thumbnail"`, JPEG/PNG em data URL): o Explorador do Windows mostra a miniatura

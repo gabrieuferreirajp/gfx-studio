@@ -5,22 +5,30 @@ import { remapLinks } from '../geometry/links.ts';
 type PageState = Pick<VectorDocument, 'objects' | 'pages' | 'page'>;
 export function pageCount(document: VectorDocument) { return document.pages?.length ?? 1; }
 export function activePage(document: VectorDocument) { return document.pages ? document.page ?? 0 : 0; }
-/** Lista completa, com os objetos da página ativa no lugar. */
+/** O documento tem páginas de tamanhos diferentes (cada página guarda o seu; a folha é o da página ativa). */
+export const sizedPages = (document: VectorDocument) => !!document.pages?.some(p => p.width && p.height);
+/** Lista completa, com os objetos da página ativa no lugar (e, com tamanho por página, o tamanho atual da folha). */
 export function pageList(document: VectorDocument): DocumentPage[] {
   if (!document.pages) return [{ id: 'page-1', name: 'Página 1', objects: document.objects }];
-  const active = activePage(document);
-  return document.pages.map((p, i) => i === active ? { ...p, objects: document.objects } : p);
+  const active = activePage(document), sized = sizedPages(document);
+  return document.pages.map((p, i) => i === active ? { ...p, objects: document.objects, ...(sized ? { width: document.artboard.width, height: document.artboard.height } : {}) } : p);
+}
+/** Tamanho (px) da página `index`: o próprio ou, sem ele, o do documento. */
+export function pageSize(document: VectorDocument, index = activePage(document)): { width: number; height: number } {
+  const p = document.pages?.[index];
+  return index !== activePage(document) && p?.width && p.height ? { width: p.width, height: p.height } : document.artboard;
 }
 function fromList(pages: DocumentPage[], active: number): PageState {
   const index = Math.max(0, Math.min(pages.length - 1, active));
   // Uma página com o nome padrão volta ao formato simples; renomeada, continua em `pages` para manter o nome.
-  if (pages.length === 1 && pages[0].name === 'Página 1') return { objects: pages[0].objects, pages: undefined, page: undefined };
+  if (pages.length === 1 && pages[0].name === 'Página 1' && !pages[0].width) return { objects: pages[0].objects, pages: undefined, page: undefined };
   return { objects: pages[index].objects, pages: pages.map((p, i) => i === index ? { ...p, objects: [] } : p), page: index };
 }
 /** Vai para a página `index` (navegação não altera o conteúdo). */
 export function goToPage(document: VectorDocument, index: number): VectorDocument {
   if (!document.pages || index === activePage(document) || index < 0 || index >= document.pages.length) return document;
-  return { ...document, ...fromList(pageList(document), index) };
+  const state = fromList(pageList(document), index), target = state.pages?.[index];
+  return { ...document, ...state, ...(target?.width && target.height ? { artboard: { width: target.width, height: target.height } } : {}) };
 }
 /** Versão para o histórico: vai para a página com o mesmo id, se ela existir naquela versão. */
 export function goToPageId(document: VectorDocument, id: string): VectorDocument {
