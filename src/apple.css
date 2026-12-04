@@ -211,3 +211,5 @@ dialog .dock-close:hover,.blur-header .dock-close:hover{background:rgba(120,120,
   .desktop-app *,.desktop-app *::before,.desktop-app *::after,dialog,dialog::backdrop{animation:none!important;transition:none!important}
   .desktop-app button:active:not(:disabled){transform:none}
 }
+/* Texto direto na tela (como no CorelDRAW e no TraceDraw): o editor é só o texto e o cursor, sem caixa de formulário em volta. */
+.desktop-app textarea.canvas-text-editor:not(.path-text-editor),.desktop-app textarea.canvas-text-editor:not(.path-text-editor):focus{background:transparent;border:0;border-radius:0;padding:0;min-height:0;box-shadow:none;outline:none}

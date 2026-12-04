@@ -749,3 +749,7 @@ body.picking-source .canvas-viewport{cursor:copy}
 .banner-edges{display:flex;flex-wrap:wrap;gap:4px 12px}
 .banner-dialog .blur-group legend .settings-check{margin:0;font-size:12px}
 .onebit-dialog .blur-buttons,.banner-dialog .blur-buttons{flex-wrap:wrap}
+/* Marcador de encosto: a onda abre quando um encaixe novo pega (sensação de toque). */
+.snap-pulse{fill:none;stroke-width:3;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center;animation:snap-pulse .38s ease-out forwards}
+@keyframes snap-pulse{from{transform:scale(1);opacity:.95}to{transform:scale(4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.snap-pulse{animation:none;opacity:0}}

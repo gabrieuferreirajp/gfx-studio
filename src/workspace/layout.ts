@@ -13,7 +13,7 @@ export interface WorkspaceLayout { version:1; theme:'light'|'dark'; compact:bool
   /** Cadeados da barra de propriedades: largura/altura proporcionais e os quatro cantos juntos. */
   lockRatio:boolean; lockCorners:boolean;
   /** Painel Caractere (como no Photoshop) ao editar ou escolher um texto; o × esconde, Texto › Painel Caractere volta. */
-  characterPanel:boolean;
+  characterPanelOpen:boolean;
   /** Janela encaixada à direita (Propriedades/Objetos) aberta; fechada mostra só as abas verticais, como no CorelDRAW. */
   inspectorOpen:boolean;
   /** Exibir: grade do documento (espaçamento em px do documento) e linhas-guia; Alinhar a: grade, guias. */
@@ -26,7 +26,7 @@ export interface WorkspaceLayout { version:1; theme:'light'|'dark'; compact:bool
   autoBackup:boolean; autoBackupMinutes:number; backupOnSave:boolean }
 export function defaultLayout():WorkspaceLayout {
   const panel=(dock:Dock,x=120,y=120):PanelLayout=>({dock,visible:true,x,y});
-  return {version:1,theme:'light',compact:true,rulers:true,inspectorWidth:280,locked:false,smartGuides:true,iconSize:'medium',paletteMode:'rgb',openPalettes:['cmyk'],nudge:9.6,superNudge:19.2,microNudge:4.8,lockRatio:false,lockCorners:true,characterPanel:true,inspectorOpen:false,grid:false,gridSize:37.795,guides:true,snapGrid:false,snapGuides:true,eraserSize:18.9,dimPrecision:-1,dimShowUnit:true,dimFontSize:10,autoBackup:true,autoBackupMinutes:10,backupOnSave:true,panels:{standard:panel('top'),property:panel('top',150,160),tools:panel('left',80,150),inspector:panel('right',500,160),palette:panel('right',900,160),documentPalette:panel('bottom',200,400)}};
+  return {version:1,theme:'light',compact:true,rulers:true,inspectorWidth:280,locked:false,smartGuides:true,iconSize:'medium',paletteMode:'rgb',openPalettes:['cmyk'],nudge:9.6,superNudge:19.2,microNudge:4.8,lockRatio:false,lockCorners:true,characterPanelOpen:false,inspectorOpen:false,grid:false,gridSize:37.795,guides:true,snapGrid:false,snapGuides:true,eraserSize:18.9,dimPrecision:-1,dimShowUnit:true,dimFontSize:10,autoBackup:true,autoBackupMinutes:10,backupOnSave:true,panels:{standard:panel('top'),property:panel('top',150,160),tools:panel('left',80,150),inspector:panel('right',500,160),palette:panel('right',900,160),documentPalette:panel('bottom',200,400)}};
 }
 export function parseLayout(source:string|null):WorkspaceLayout {
   const fallback=defaultLayout();
@@ -40,7 +40,7 @@ export function parseLayout(source:string|null):WorkspaceLayout {
     fallback.theme=raw.theme==='dark'?'dark':'light';fallback.compact=raw.compact!==false;fallback.rulers=raw.rulers!==false;fallback.locked=raw.locked===true;fallback.smartGuides=raw.smartGuides!==false;
     fallback.iconSize=['small','medium','large'].includes(raw.iconSize)?raw.iconSize:'medium';fallback.paletteMode=raw.paletteMode==='cmyk'?'cmyk':'rgb';fallback.openPalettes=Array.isArray(raw.openPalettes)&&raw.openPalettes.every((v:unknown)=>v==='cmyk'||v==='rgb'||v==='roland')&&raw.openPalettes.length?[...new Set(raw.openPalettes as string[])]:[fallback.paletteMode];
     fallback.inspectorWidth=finite(raw.inspectorWidth,230,700,280);
-    fallback.lockRatio=raw.lockRatio===true;fallback.characterPanel=raw.characterPanel!==false;fallback.inspectorOpen=raw.inspectorOpen===true;fallback.grid=raw.grid===true;fallback.guides=raw.guides!==false;fallback.snapGrid=raw.snapGrid===true;fallback.snapGuides=raw.snapGuides!==false;fallback.gridSize=finite(raw.gridSize,0.5,5000,37.795);fallback.eraserSize=finite(raw.eraserSize,0.5,2000,18.9);fallback.lockCorners=raw.lockCorners!==false;fallback.dimPrecision=Math.round(finite(raw.dimPrecision,-1,4,-1));fallback.dimShowUnit=raw.dimShowUnit!==false;fallback.dimFontSize=finite(raw.dimFontSize,4,200,10);fallback.autoBackup=raw.autoBackup!==false;fallback.autoBackupMinutes=Math.round(finite(raw.autoBackupMinutes,1,120,10));fallback.backupOnSave=raw.backupOnSave!==false;
+    fallback.lockRatio=raw.lockRatio===true;fallback.characterPanelOpen=raw.characterPanelOpen===true;fallback.inspectorOpen=raw.inspectorOpen===true;fallback.grid=raw.grid===true;fallback.guides=raw.guides!==false;fallback.snapGrid=raw.snapGrid===true;fallback.snapGuides=raw.snapGuides!==false;fallback.gridSize=finite(raw.gridSize,0.5,5000,37.795);fallback.eraserSize=finite(raw.eraserSize,0.5,2000,18.9);fallback.lockCorners=raw.lockCorners!==false;fallback.dimPrecision=Math.round(finite(raw.dimPrecision,-1,4,-1));fallback.dimShowUnit=raw.dimShowUnit!==false;fallback.dimFontSize=finite(raw.dimFontSize,4,200,10);fallback.autoBackup=raw.autoBackup!==false;fallback.autoBackupMinutes=Math.round(finite(raw.autoBackupMinutes,1,120,10));fallback.backupOnSave=raw.backupOnSave!==false;
     for(const key of ['nudge','superNudge','microNudge'] as const)fallback[key]=finite(raw[key],0.01,5000,fallback[key]);
     return fallback;
   } catch {return fallback;}

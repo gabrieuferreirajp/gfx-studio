@@ -33,6 +33,8 @@ import { pathTextTarget } from '../text/pathLinks';
 import { createPathText } from '../text/textTools';
 import { DocumentGrid, GuidesLayer } from './GuidesLayer';
 import { snapLines, snapPoint } from '../geometry/guides';
+import { snapEntries, snapToEntries, type Snap } from '../geometry/pointSnap';
+import { SnapMarker } from './SnapMarker';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { CharacterPanel } from '../workspace/CharacterPanel';
 import { useCutTools } from './useCutTools';
@@ -174,6 +176,10 @@ const captions: Partial<Record<Tool, string>> = {
   eyedropper: 'Clique para pegar uma cor (vai para a paleta do documento) · Shift + clique aplica a última cor ao objeto',
 };
 /** Ferramentas cujos pontos encaixam em guias/grade. */
+/** Ferramentas que desenham ou editam nós, também encaixam (e mostram o que encostou) nos nós, meios, centros e bordas dos objetos e da página. */
+const objectSnapTools = new Set<string>(['nodes', 'knife', 'crop', 'connector', 'elbowConnector', 'roundConnector', 'envelope', 'perspective', 'mesh']);
+/** Nessas ferramentas o objeto selecionado é o que está sendo editado: ele não atrai o próprio ponto. */
+const editsSelection = new Set<string>(['nodes', 'envelope', 'perspective', 'mesh']);
 const snapTools: string[] = ['rectangle', 'ellipse', 'line', 'pen', 'pentool', 'bspline', 'polyline', 'threepoint', 'polygon', 'star', 'spiral', 'graph', 'text', ...dimensionTools];
 export function Canvas({rulers=false}:{rulers?:boolean}) {
   const { textStyle, selectedIds, chooseObject, document, dispatch, tool, setTool, selectedId, select, setSelection, selectedNodes, fill, outline, shapeOptions, outlineWidth, beginEdit, commitEdit, viewport, setViewport, fitRequest, clipEdit, clipCommand, setMessage, clipPick, pickClipFrame, setFill, lockCommand, cutCommand } = useEditor();
@@ -196,6 +202,9 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
   // Qualquer mudança de vista que não seja um enquadramento (zoom, rolagem, mão) desliga o reenquadramento automático.
   useEffect(() => { if (!fitted.current.has(viewport)) autoFitOn.current = false; }, [viewport]);
   const [hoverId, setHoverId] = useState<string | null>(null);
+  // Encaixe em objetos: o que encostou (marcador) e o último ponto, que "gruda" um pouco (ímã) antes de soltar.
+  const [snapMark, setSnapMark] = useState<Snap | null>(null), snapHold = useRef<Snap | null>(null);
+  useEffect(() => { setSnapMark(null); snapHold.current = null; }, [tool]);
   // Ferramenta Texto sobre o contorno de uma curva: clicar escreve nela (Ajustar texto ao caminho do CorelDRAW).
   const [pathHover, setPathHover] = useState<string | null>(null);
   const pathTarget = (p: Point) => pathTextTarget(document.objects, p, 6 / viewport.zoom, o => isBlocked(document, o));
@@ -301,7 +310,19 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     const bounds = event.currentTarget.getBoundingClientRect();
     let p = screenToDocument(viewport, event.clientX - bounds.left, event.clientY - bounds.top);
     // Ferramentas de desenho encaixam em linhas-guia e na grade (Alinhar a); Alt desliga, como nas guias dinâmicas.
-    if (snapTools.includes(tool) && !(event as { altKey?: boolean }).altKey) p = snapPoint(p, snapLines(document, workspaceLayout), 8 / viewport.zoom);
+    const free = (event as { altKey?: boolean }).altKey, usesObjects = (snapTools.includes(tool) || objectSnapTools.has(tool)) && workspaceLayout.smartGuides && !free;
+    let found: Snap | null = null;
+    if (usesObjects) {
+      const entries = snapEntries(document.objects, document.artboard, { ignore: editsSelection.has(tool) ? new Set(selectedIds) : undefined, skip: o => isHidden(document, o) });
+      // Captura a 10 px do ponteiro; depois de encostar, só solta a 16 px (ímã): o ponto não escapa por um tremor da mão.
+      found = snapToEntries(p, entries, 10 / viewport.zoom);
+      const held = snapHold.current;
+      if (!found && held && Math.hypot(held.x - p.x, held.y - p.y) <= 16 / viewport.zoom) found = held;
+    }
+    snapHold.current = found;
+    if (found) p = { x: found.x, y: found.y };
+    else if (snapTools.includes(tool) && !free) p = snapPoint(p, snapLines(document, workspaceLayout), 8 / viewport.zoom);
+    setSnapMark(mark => mark && found && mark.x === found.x && mark.y === found.y && mark.kind === found.kind ? mark : found);
     return { x: Math.max(-MAX_SIZE, Math.min(MAX_SIZE, p.x)), y: Math.max(-MAX_SIZE, Math.min(MAX_SIZE, p.y)) };
   }
   function screen(event: { clientX: number; clientY: number; currentTarget: SVGSVGElement }) { const bounds = event.currentTarget.getBoundingClientRect(); return { x: event.clientX - bounds.left, y: event.clientY - bounds.top }; }
@@ -423,6 +444,8 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     }
   }
   function move(event: PointerEvent<SVGSVGElement>) {
+    // Sem apertar nada, o marcador de encosto já aparece (como no CorelDRAW): dá para ver onde o ponto vai encostar antes de clicar.
+    if (event.buttons === 0 && (snapTools.includes(tool) || objectSnapTools.has(tool))) point(event);
     const drag = pan.current;
     if (drag && drag.pointerId === event.pointerId) {
       setViewport(view => ({ ...view, x: drag.x + event.clientX - drag.clientX, y: drag.y + event.clientY - drag.clientY })); return;
@@ -513,7 +536,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
       // PowerClip: duplo clique no quadro abre o conteúdo; duplo clique fora do conteúdo conclui a edição.
       if (tool === 'select' && clipEdit) { if (!id || !allContents(document.objects, clipEdit).some(o => o.id === id)) clipCommand('finish'); return; }
       const p = point(event), frame = document.objects.find(o => o.id === id && contents.has(o.id)) ?? frameAt(document.objects.filter(o => contents.has(o.id)), p, []);
-      if (tool === 'select' && frame) { clipCommand('edit', frame.id); return; } nodes.doubleClick(window.document.elementFromPoint(event.clientX, event.clientY) ?? (event.target as Element), point(event)); }} onPointerDown={down} onPointerMove={move} onPointerLeave={() => { builder.leave(); paintBrush.leave(); maskBrush.leave(); stamp.leave(); setHoverId(null); }} onPointerUp={finish} onPointerCancel={finish} onAuxClick={e => e.preventDefault()} onContextMenu={event => { event.preventDefault(); if (maskBrush.active || paintBrush.active) return; if (Date.now() - suppressMenu.current < 1500 || manipulation.isTransforming()) { suppressMenu.current = 0; return; } if (clipPick) { pickClipFrame(null); return; }
+      if (tool === 'select' && frame) { clipCommand('edit', frame.id); return; } nodes.doubleClick(window.document.elementFromPoint(event.clientX, event.clientY) ?? (event.target as Element), point(event)); }} onPointerDown={down} onPointerMove={move} onPointerLeave={() => { setSnapMark(null); snapHold.current = null; builder.leave(); paintBrush.leave(); maskBrush.leave(); stamp.leave(); setHoverId(null); }} onPointerUp={finish} onPointerCancel={finish} onAuxClick={e => e.preventDefault()} onContextMenu={event => { event.preventDefault(); if (maskBrush.active || paintBrush.active) return; if (Date.now() - suppressMenu.current < 1500 || manipulation.isTransforming()) { suppressMenu.current = 0; return; } if (clipPick) { pickClipFrame(null); return; }
       const top = topObjectAt(event.clientX, event.clientY);
       if (top && lockedIds.has(top)) { window.dispatchEvent(new CustomEvent('vectorstudio:context-menu', { detail: { x: event.clientX, y: event.clientY, items: [{ label: 'Desbloquear objeto', run: () => lockCommand(false, top) }, { label: 'Desbloquear todos os objetos', run: () => lockCommand(false, 'all') }] } })); return; }
       if (tool === 'nodes') { const items = nodes.contextItems(window.document.elementFromPoint(event.clientX, event.clientY) ?? (event.target as Element), point(event)); if (items) window.dispatchEvent(new CustomEvent('vectorstudio:context-menu', { detail: { x: event.clientX, y: event.clientY, items } })); return; } if (tool === 'zoom') { const s = screen(event); smoothZoom(s.x, s.y, 0.5); return; } const id = targetId(event.target), p = point(event), b = manipulation.selected.length ? boundsOf(manipulation.selected) : null;
@@ -567,7 +590,8 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
         {manipulation.spacings.map((sp, i) => { const z = viewport.zoom, tick = 5 / z; return <g key={`sp-${i}`} className="spacing-guide" pointerEvents="none">{sp.segments.map((seg, j) => sp.axis === 'x'
           ? <g key={j}><line x1={seg.from} x2={seg.to} y1={seg.at} y2={seg.at} strokeWidth={1.2 / z} /><line x1={seg.from} x2={seg.from} y1={seg.at - tick} y2={seg.at + tick} strokeWidth={1.2 / z} /><line x1={seg.to} x2={seg.to} y1={seg.at - tick} y2={seg.at + tick} strokeWidth={1.2 / z} /></g>
           : <g key={j}><line y1={seg.from} y2={seg.to} x1={seg.at} x2={seg.at} strokeWidth={1.2 / z} /><line y1={seg.from} y2={seg.from} x1={seg.at - tick} x2={seg.at + tick} strokeWidth={1.2 / z} /><line y1={seg.to} y2={seg.to} x1={seg.at - tick} x2={seg.at + tick} strokeWidth={1.2 / z} /></g>)}</g>; })}
-        {manipulation.contact && <g className="snap-contact" pointerEvents="none"><rect x={manipulation.contact.x - 4 / viewport.zoom} y={manipulation.contact.y - 4 / viewport.zoom} width={8 / viewport.zoom} height={8 / viewport.zoom} fill="none" stroke="#e8336d" strokeWidth={1.5 / viewport.zoom} /><text x={manipulation.contact.x + 7 / viewport.zoom} y={manipulation.contact.y - 7 / viewport.zoom} fontSize={11 / viewport.zoom} fill="#e8336d">borda</text></g>}
+        {snapMark && <SnapMarker snap={snapMark} zoom={viewport.zoom} />}
+        {manipulation.contact && <SnapMarker snap={{ ...manipulation.contact, kind: 'edge' }} zoom={viewport.zoom} label="Encostou" />}
         {manipulation.guides.map((g, i) => <line key={i} className="smart-guide" x1={g.axis === 'x' ? g.position : g.from} x2={g.axis === 'x' ? g.position : g.to} y1={g.axis === 'x' ? g.from : g.position} y2={g.axis === 'x' ? g.to : g.position} strokeWidth={1 / viewport.zoom} pointerEvents="none" />)}
         {manipulation.marquee && <rect className="selection-marquee" x={Math.min(manipulation.marquee.start.x, manipulation.marquee.end.x)} y={Math.min(manipulation.marquee.start.y, manipulation.marquee.end.y)} width={Math.abs(manipulation.marquee.end.x - manipulation.marquee.start.x)} height={Math.abs(manipulation.marquee.end.y - manipulation.marquee.start.y)} strokeWidth={1 / viewport.zoom} strokeDasharray={`${4 / viewport.zoom} ${3 / viewport.zoom}`} pointerEvents="none" />}
         {manipulation.rotating && <g pointerEvents="none" transform={`translate(${manipulation.rotating.point.x + 14 / viewport.zoom} ${manipulation.rotating.point.y - 14 / viewport.zoom})`}><rect x={0} y={-16 / viewport.zoom} width={70 / viewport.zoom} height={22 / viewport.zoom} rx={4 / viewport.zoom} fill="#262935" opacity={0.85} /><text x={35 / viewport.zoom} y={0} fontSize={13 / viewport.zoom} fontFamily="Segoe UI, sans-serif" textAnchor="middle" fill="white">{manipulation.rotating.angle.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}°</text></g>}
@@ -584,7 +608,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
         {nodes.marquee && <rect className="selection-marquee" x={Math.min(nodes.marquee.start.x, nodes.marquee.end.x)} y={Math.min(nodes.marquee.start.y, nodes.marquee.end.y)} width={Math.abs(nodes.marquee.end.x - nodes.marquee.start.x)} height={Math.abs(nodes.marquee.end.y - nodes.marquee.start.y)} strokeWidth={1 / viewport.zoom} strokeDasharray={`${4 / viewport.zoom} ${3 / viewport.zoom}`} pointerEvents="none" />}
       </g>
     </svg>
-    {workspaceLayout.characterPanel && (editingObject || (tool === 'text' && document.objects.some(o => o.type === 'text' && selectedIds.includes(o.id)))) && <CharacterPanel />}
+    {workspaceLayout.characterPanelOpen && (editingObject || (tool === 'text' && document.objects.some(o => o.type === 'text' && selectedIds.includes(o.id)))) && <CharacterPanel />}
     {editingObject && <TextEditor key={editingObject.id} object={editingObject} close={(removed, escape) => { setEditingText(null); if (escape) setTool('select'); if (removed) select(null); else select(editingObject.id); }} />}
     {tool === 'select' && !editing && powerClipFrame && <PowerClipBar frame={powerClipFrame} viewport={viewport} command={action => { if (action === 'select') { clipCommand('edit', powerClipFrame.id); setSelection(directContents(document.objects, powerClipFrame.id).map(o => o.id)); return; } clipCommand(action); }} />}
     {editing && <div className="clip-edit-bar" role="status">Editando PowerClip ({allContents(document.objects, editing.id).length} objeto(s))<button onClick={() => clipCommand('finish')}>Concluir edição</button></div>}

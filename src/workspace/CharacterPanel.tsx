@@ -20,7 +20,7 @@ export function CharacterPanel() {
   return <section className="character-panel" aria-label="Painel Caractere" style={{ transform: `translate(${offset.x}px,${offset.y}px)` }} onPointerDown={e => e.stopPropagation()}>
     <header onPointerDown={e => { if ((e.target as Element).closest('button')) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, start: offset }; }} onPointerMove={move} onPointerUp={() => { drag.current = null; }}>
       <Type size={14} aria-hidden="true" /><strong>Caractere</strong>
-      <button type="button" aria-label="Fechar painel Caractere" title="Fechar (Texto › Painel Caractere abre de novo)" onClick={() => setLayout(st => ({ ...st, characterPanel: false }))}><X size={13} /></button>
+      <button type="button" aria-label="Fechar painel Caractere" title="Fechar (Texto › Painel Caractere abre de novo)" onClick={() => setLayout(st => ({ ...st, characterPanelOpen: false }))}><X size={13} /></button>
     </header>
     <TextControls />
     <label className="character-color" title="Cor do texto">Cor:<input type="color" aria-label="Cor do texto" value={color} onChange={e => { const value = e.target.value; commitEdit(); dispatch({ type: 'set-objects', objects: document.objects.map(o => texts.some(t => t.id === o.id) ? solidFill(o, value) : o) }); commitEdit(); }} /><span>{color.toUpperCase()}</span></label>
