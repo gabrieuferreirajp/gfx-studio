@@ -46,6 +46,7 @@ const run = async expression => { const r = await send('Runtime.evaluate', { exp
 
 await sleep(1500);
 check('tela principal carregou', await run(`!!document.querySelector('nav[aria-label="Menu principal"]')`));
+check('janela Linha de corte abre (sem seleção: aviso e botão Criar desligado)', await run(`(async () => { window.dispatchEvent(new CustomEvent('vectorstudio:cut-line')); await new Promise(r => setTimeout(r, 500)); const d = [...document.querySelectorAll('dialog')].find(x => x.getAttribute('aria-label') === 'Linha de corte (CutContour)'); const ok = !!d && d.open && /Selecione/.test(d.textContent) && d.querySelector('button.primary')?.disabled === true; [...(d?.querySelectorAll('button') ?? [])].find(b => b.textContent === 'Cancelar')?.click(); return ok; })()`));
 check('ponte com o Windows disponível', await run(`typeof window.vectorStudioDesktop?.convertExternal === 'function' && typeof window.vectorStudioDesktop?.cdrToPdf === 'function'`));
 check('política de conteúdo ativa (script inserido na página é bloqueado)', await run(`(async () => { const s = document.createElement('script'); s.textContent = 'window.__csp_teste = 1'; document.head.appendChild(s); await new Promise(r => setTimeout(r, 200)); return window.__csp_teste === undefined; })()`));
 check('lista de fontes do Windows', (await run(`window.vectorStudioDesktop.fontFamilies().then(f => f.length)`)) > 5);

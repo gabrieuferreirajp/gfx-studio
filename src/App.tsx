@@ -29,6 +29,7 @@ import {BlurDialog} from './workspace/BlurDialog';
 import {NoiseDialog} from './workspace/NoiseDialog';
 import {OneBitDialog} from './workspace/OneBitDialog';
 import {BannerDialog} from './workspace/BannerDialog';
+import {CutLineDialog} from './workspace/CutLineDialog';
 import {ShapingDialogs,openShapingWindow} from './workspace/ShapingDialogs';
 import {PdfPagesDialog} from './workspace/PdfPagesDialog';
 import {PrintPreview} from './workspace/PrintPreview';
@@ -325,6 +326,7 @@ function Editor() {
     <NoiseDialog/>
     <OneBitDialog/>
     <BannerDialog/>
+    <CutLineDialog/>
     <ShapingDialogs/>
     <PdfPagesDialog/>
     <PrintPreview/>
