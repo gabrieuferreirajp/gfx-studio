@@ -208,7 +208,8 @@ export interface VectorDocument {
 export interface Guideline { id: string; axis: 'x' | 'y'; position: number }
 /** Camada (CorelDRAW): visível, travada (não seleciona) e imprimível (entra na impressão e exportação). */
 export interface Layer { id: string; name: string; visible: boolean; locked: boolean; printable: boolean }
-export interface DocumentPage { id: string; name: string; objects: VectorObject[] }
+/** Página: `width`/`height` (px) = tamanho próprio (páginas de tamanhos diferentes, como no CorelDRAW); ausentes = tamanho do documento. */
+export interface DocumentPage { id: string; name: string; objects: VectorObject[]; width?: number; height?: number }
 export const labels: Record<VectorKind, string> = { rectangle: 'Retângulo', ellipse: 'Elipse', text: 'Texto', path: 'Caminho', image: 'Bitmap' };
 /** Página de até 100 m (outdoors e painéis em escala real, como no CorelDRAW); objetos podem ir além da página. */
 export const MAX_PAGE = 378000;
@@ -251,22 +252,30 @@ export function normalizeLayers(document: VectorDocument): VectorDocument {
   if (!changed && sorted.every((o, i) => o === document.objects[i])) return document;
   return { ...document, activeLayer: active, objects: sorted };
 }
+/** A folha (`artboard`) acompanha o tamanho próprio da página ativa, quando ela tem um. */
+export function withPageSize(document: VectorDocument): VectorDocument {
+  const p = document.pages?.[document.page ?? 0];
+  return p?.width && p.height && (p.width !== document.artboard.width || p.height !== document.artboard.height) ? { ...document, artboard: { width: p.width, height: p.height } } : document;
+}
 function applyAction(document: VectorDocument, action: DocumentAction): VectorDocument {
   if (action.type === 'set-palette') return { ...document, palette: [...new Set(action.palette.filter(c => /^#[0-9a-f]{6}$/i.test(c)).map(c => c.toLowerCase()))].slice(0, 1000) };
   if (action.type === 'set-document') {
     const name = action.name?.trim().slice(0, 256), size = action.artboard;
     const valid = (v: number) => Number.isFinite(v) && v >= 1 && v <= MAX_PAGE;
-    return { ...document, ...(name ? { name } : {}), ...(size && valid(size.width) && valid(size.height) ? { artboard: { width: size.width, height: size.height } } : {}) };
+    if (!(size && valid(size.width) && valid(size.height))) return { ...document, ...(name ? { name } : {}) };
+    // Com tamanho por página, mudar a folha muda só a página ativa.
+    const at = document.page ?? 0, pages = document.pages?.[at]?.width ? document.pages.map((p, i) => i === at ? { ...p, width: size.width, height: size.height } : p) : document.pages;
+    return { ...document, ...(name ? { name } : {}), artboard: { width: size.width, height: size.height }, ...(pages ? { pages } : {}) };
   }
   if (action.type === 'set-unit') return { ...document, unit: action.unit };
   if (action.type === 'set-library') {
     const { styles: _s, symbols: _y, colorStyles: _c, ...rest } = document, styles = action.styles ?? document.styles, symbols = action.symbols ?? document.symbols, colorStyles = action.colorStyles ?? document.colorStyles;
-    return { ...rest, ...(styles?.length ? { styles } : {}), ...(symbols?.length ? { symbols } : {}), ...(colorStyles?.length ? { colorStyles } : {}), ...(action.document ? { objects: action.document.objects, pages: action.document.pages, page: action.document.page } : {}) };
+    return withPageSize({ ...rest, ...(styles?.length ? { styles } : {}), ...(symbols?.length ? { symbols } : {}), ...(colorStyles?.length ? { colorStyles } : {}), ...(action.document ? { objects: action.document.objects, pages: action.document.pages, page: action.document.page } : {}) });
   }
   if (action.type === 'set-guides') { const { guides: _g, ...rest } = document; return action.guides.length ? { ...rest, guides: action.guides.slice(0, 500) } : rest; }
   if (action.type === 'set-layers') return { ...document, layers: action.layers, activeLayer: action.activeLayer, ...(action.objects ? { objects: action.objects } : {}) };
   if (action.type === 'set-objects') return { ...document, objects: action.objects };
-  if (action.type === 'set-pages') return { ...document, objects: action.document.objects, pages: action.document.pages, page: action.document.page };
+  if (action.type === 'set-pages') return withPageSize({ ...document, objects: action.document.objects, pages: action.document.pages, page: action.document.page });
   if (action.type === 'add') return { ...document, objects: [...document.objects, action.object] };
   if (action.type === 'delete') return { ...document, objects: document.objects.filter(o => o.id !== action.id) };
   if (action.type === 'path-edit') return { ...document, objects: document.objects.map(o => o.id === action.id && o.type === 'path' ? { ...o, ...action.geometry } : o) };

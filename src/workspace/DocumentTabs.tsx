@@ -3,7 +3,7 @@ import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Home, Plus, X } f
 import { useWelcome, welcome } from './WelcomeScreen';
 import { useEditor } from '../state/EditorContext';
 import { finishEditing } from '../state/useProjectFiles';
-import { activePage, pageList } from '../document/pages';
+import { activePage, pageList, pageSize, sizedPages } from '../document/pages';
 import type { MenuItem } from './ContextMenu';
 
 const openMenu = (x: number, y: number, items: MenuItem[]) => window.dispatchEvent(new CustomEvent('vectorstudio:context-menu', { detail: { x, y, items } }));
@@ -30,6 +30,8 @@ export function DocumentTabs({ newDocument }: { newDocument: () => void }) {
 export function PageNavigator() {
   const { document, goToPage, pageCommand } = useEditor();
   const pages = pageList(document), active = activePage(document), last = pages.length - 1;
+  // Páginas de tamanhos diferentes (CDR/PDF): a dica da aba mostra o tamanho de cada uma.
+  const sizeOf = (index: number) => { if (!sizedPages(document)) return ''; const size = pageSize(document, index), mm = (px: number) => (Math.round(px * 254 / 96) / 10).toLocaleString('pt-BR'); return ` · ${mm(size.width)} × ${mm(size.height)} mm`; };
   const [renaming, setRenaming] = useState<number | null>(null);
   useEffect(() => { const rename = () => setRenaming(activePage(document)); window.addEventListener('vectorstudio:rename-page', rename); return () => window.removeEventListener('vectorstudio:rename-page', rename); }, [document]);
   const go = (index: number) => { finishEditing(); goToPage(index); };
@@ -59,7 +61,7 @@ export function PageNavigator() {
         ? <input key={page.id} className="page-rename" aria-label="Nome da página" autoFocus defaultValue={page.name} maxLength={256}
           onFocus={e => e.currentTarget.select()} onBlur={e => { setRenaming(null); if (e.currentTarget.value.trim() && e.currentTarget.value !== page.name) pageCommand('rename', { index, name: e.currentTarget.value }); }}
           onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = page.name; e.currentTarget.blur(); } }} />
-        : <button key={page.id} role="tab" aria-selected={index === active} className={`page-tab ${index === active ? 'active' : ''}`} title={`${page.name} · Duplo clique renomeia · Botão direito: mais opções`}
+        : <button key={page.id} role="tab" aria-selected={index === active} className={`page-tab ${index === active ? 'active' : ''}`} title={`${page.name}${sizeOf(index)} · Duplo clique renomeia · Botão direito: mais opções`}
           onClick={() => go(index)} onDoubleClick={() => setRenaming(index)} onContextMenu={e => { e.preventDefault(); openMenu(e.clientX, e.clientY, pageMenu(index)); }}>{page.name}</button>)}
     </div>
   </nav>;

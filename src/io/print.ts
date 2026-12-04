@@ -1,15 +1,21 @@
 import type { VectorDocument } from '../document/model.ts';
 import { exportScene, toSvg } from './exporters.ts';
-import { pageList } from '../document/pages.ts';
+import { pageList, pageSize } from '../document/pages.ts';
 import { browserMeasure } from '../text/textMeasure.ts';
 import { desktop } from './desktop.ts';
 
 const escapeHtml = (text: string) => text.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]!);
 /** HTML de impressão: uma folha por página do documento, no tamanho real da página (mm), sem margens. */
 export function printHtml(document: VectorDocument): string {
-  const w = document.artboard.width * 25.4 / 96, h = document.artboard.height * 25.4 / 96;
-  const pages = pageList(document).map(page => toSvg(exportScene({ ...document, objects: page.objects, pages: undefined, page: undefined }, 'page', []), browserMeasure, '#ffffff').replace(/^<\?xml[^>]*>\s*/, ''));
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(document.name)}</title><style>@page{size:${w.toFixed(3)}mm ${h.toFixed(3)}mm;margin:0}html,body{margin:0;padding:0;background:#fff}.page{width:${w.toFixed(3)}mm;height:${h.toFixed(3)}mm;overflow:hidden;break-after:page}.page:last-child{break-after:auto}.page>svg{display:block;width:100%;height:100%}</style></head><body>${pages.map(svg => `<div class="page">${svg}</div>`).join('')}</body></html>`;
+  // Páginas de tamanhos diferentes: uma regra @page com nome para cada tamanho (CSS `page`).
+  const sizes: string[] = [], mm = (px: number) => (px * 25.4 / 96).toFixed(3);
+  const pages = pageList(document).map((page, i) => {
+    const size = pageSize(document, i), key = `${mm(size.width)}mm ${mm(size.height)}mm`;
+    if (!sizes.includes(key)) sizes.push(key);
+    const svg = toSvg(exportScene({ ...document, artboard: size, objects: page.objects, pages: undefined, page: undefined }, 'page', []), browserMeasure, '#ffffff').replace(/^<\?xml[^>]*>\s*/, '');
+    return `<div class="page" style="page:s${sizes.indexOf(key)};width:${mm(size.width)}mm;height:${mm(size.height)}mm">${svg}</div>`;
+  });
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(document.name)}</title><style>@page{size:${sizes[0]};margin:0}${sizes.map((key, i) => `@page s${i}{size:${key};margin:0}`).join('')}html,body{margin:0;padding:0;background:#fff}.page{overflow:hidden;break-after:page}.page:last-child{break-after:auto}.page>svg{display:block;width:100%;height:100%}</style></head><body>${pages.join('')}</body></html>`;
 }
 /**
  * Arquivo › Imprimir (Ctrl+P): abre a janela de impressão do Windows com todas as páginas.

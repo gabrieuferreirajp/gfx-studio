@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {useEditor} from '../state/EditorContext';
 import {browserMeasure} from '../text/textMeasure';
 import {desktop} from '../io/desktop';
-import {activePage,pageList,parsePageRange} from '../document/pages';
+import {activePage,pageList,pageSize,parsePageRange} from '../document/pages';
 import {exportScene,formatInfo,toDwgScript,toDxf,toEps,toPdf,toPdfPages,toPlt,toSvg,transparencyNote,type ExportArea,type ExportFormat,type RasterImage,type Scene} from '../io/exporters';
 const raster=(f:ExportFormat)=>f==='png'||f==='jpg'||f==='webp';
 function download(data:BlobPart,name:string,mime:string){
@@ -63,7 +63,7 @@ export function ExportDialog({close}:{close:()=>void}){
   try{
    if(!chosenPages.length)throw new Error('Nenhuma página válida (ex.: 1-3, 5).');
    const base=document.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_')||'Desenho',mime=formatInfo[format].mime;
-   const sceneOf=(page:number)=>multi?exportScene({...document,objects:allPages[page-1].objects},area,[]):exportScene(document,area,selectedIds);
+   const sceneOf=(page:number)=>multi?exportScene({...document,artboard:pageSize(document,page-1),objects:allPages[page-1].objects},area,[]):exportScene(document,area,selectedIds);
    if(format==='pdf'&&chosenPages.length>1){
     const scenes=chosenPages.map(sceneOf),pages=[];for(const sc of scenes)pages.push({scene:sc,images:await jpegImages(sc)});
     download(toPdfPages(pages,measure()) as BlobPart,`${base}.pdf`,mime);
