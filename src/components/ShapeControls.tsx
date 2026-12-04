@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { FlipHorizontal2, FlipVertical2, Plus, Minus, CornerDownRight, Spline, Link2, Unlink2, BoxSelect, Merge, Scissors, Ungroup, CircleDashed, Minimize2, MoveHorizontal, AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter } from 'lucide-react';
+import { FlipHorizontal2, FlipVertical2, Plus, Minus, CornerDownRight, Spline, Link2, Unlink2, BoxSelect, Merge, Scissors, Ungroup, CircleDashed, Minimize2, MoveHorizontal, AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, Slash, Waves, ArrowRightLeft, Route, Scaling, RotateCw, Magnet, Rainbow } from 'lucide-react';
+import { nodeToolOptions, useNodeToolOptions } from './nodeToolOptions';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { useEditor } from '../state/EditorContext';
 import { finishEditing } from '../state/useProjectFiles';
@@ -7,7 +8,7 @@ import { applyCorners } from '../geometry/corners';
 import { selectedRoots } from '../geometry/objectTransforms';
 import { pathFromWorld } from '../geometry/convertCurves';
 import { cornerRadii, cornerScale, worldCommands } from '../geometry/worldGeometry';
-import { alignNodes, breakAtNodes, closeContours, convertNode, decodePath, encodePath, extractSubpaths, insertNode, joinNodes, nodeContour, reduceNodes, removeNodes, type EditablePath } from '../geometry/nodeGeometry';
+import { alignNodes, breakAtNodes, bulgeSegments, closeContours, convertNode, decodePath, encodePath, extendToClose, extractSubpaths, insertNode, joinNodes, nodeContour, reduceNodes, removeNodes, reverseDirection, segmentsOfNodes, segmentsToCurve, segmentsToLine, type EditablePath } from '../geometry/nodeGeometry';
 import { fromUnit, toUnit, unitDefinitions, unitStep } from '../document/units';
 import type { CornerType, VectorObject } from '../document/model';
 const cornerTypes: [CornerType, string][] = [['round', 'Arredondado'], ['scallop', 'Recortado'], ['chamfer', 'Chanfrado']];
@@ -82,6 +83,14 @@ export function NodeToolbar() {
   }
   const marked = selectedNodes.length ? selectedNodes : selectedNode !== null ? [selectedNode] : [];
   const run = (next: EditablePath | null, done: string, fail: string) => { if (!next || next === path) { setMessage(fail); return; } apply(next, null); setSelectedNodes([]); setMessage(done); };
+  /** Aplica mantendo os nós marcados (Para linha/curva, tipos de nó e Bojo). */
+  const keep = (next: EditablePath) => { if (next === path) return; apply(next, null); setSelectedNodes(marked.filter(i => i < next.nodes.length)); };
+  const options = useNodeToolOptions(), segments = path ? segmentsOfNodes(path, marked) : [];
+  const toggleTransform = (mode: 'scale' | 'rotate') => {
+    const next = options.transform === mode ? 'none' : mode;
+    nodeToolOptions.set({ transform: next });
+    setMessage(next === 'none' ? 'Alças dos nós desligadas.' : `${next === 'scale' ? 'Esticar e escalar' : 'Girar e inclinar'} nós: marque 2 ou mais nós e arraste uma das alças em volta deles.`);
+  };
   /** Extrair subcaminho: o contorno dos nós marcados vira um objeto novo (mesmo estilo e transformação). */
   function extract() {
     if (!object || !path) return;
@@ -99,15 +108,26 @@ export function NodeToolbar() {
     {button('Adicionar nó', Plus, () => path && apply(insertNode(path, segment), segment + 1), !path || path.nodes.length >= 9998)}
     {button(selectedNodes.length > 1 ? `Excluir ${selectedNodes.length} nós (Delete)` : 'Excluir nó (Delete)', Minus, () => { if (!path || !marked.length) return; const next = removeNodes(path, marked); if (next.nodes.length) { apply(next, null); setSelectedNodes([]); } else { removeSelected(); setSelectedNodes([]); setMessage('Todos os nós excluídos: a curva foi removida. Ctrl+Z desfaz.'); } }, !marked.length)}
     {button('Selecionar todos os nós (Ctrl+A) · arraste uma caixa para marcar vários · Shift+clique soma', BoxSelect, () => { if (path) setSelectedNodes(path.nodes.map((_, i) => i)); }, !path)}
-    {button('Nó de canto (cúspide)', CornerDownRight, () => path && apply(convertNode(path, selectedNode!, 'corner')), !node, node?.mode === 'corner')}
-    {button('Nó suave', Spline, () => path && apply(marked.reduce((p, i) => convertNode(p, i, 'smooth'), path)), !node, node?.mode === 'smooth')}
-    {button('Nó simétrico (alças iguais)', MoveHorizontal, () => path && apply(marked.reduce((p, i) => convertNode(p, i, 'symmetric'), path)), !node, node?.mode === 'symmetric')}
+    {button('Nó de canto (cúspide) · C', CornerDownRight, () => path && keep(marked.reduce((p, i) => convertNode(p, i, 'corner'), path)), !node, node?.mode === 'corner')}
+    {button('Nó suave · S', Spline, () => path && keep(marked.reduce((p, i) => convertNode(p, i, 'smooth'), path)), !node, node?.mode === 'smooth')}
+    {button('Nó simétrico (alças iguais) · Y', MoveHorizontal, () => path && keep(marked.reduce((p, i) => convertNode(p, i, 'symmetric'), path)), !node, node?.mode === 'symmetric')}
+    <span className="command-divider" />
+    {button('Para linha: o trecho que chega ao nó marcado fica reto (Shift+L)', Slash, () => path && keep(segmentsToLine(path, marked)), !path || !segments.length)}
+    {button('Para curva: o trecho que chega ao nó marcado vira curva (Shift+U)', Waves, () => path && keep(segmentsToCurve(path, marked)), !path || !segments.length)}
+    <span className="node-bulge" title="Bojo: curva os trechos dos nós marcados em arco (100% = quarto de círculo; negativo = para dentro)">
+      {button(`Aplicar bojo de ${options.bulge}% aos trechos dos nós marcados`, Rainbow, () => { if (path) { keep(bulgeSegments(path, marked, options.bulge)); setMessage(`Bojo de ${options.bulge}% aplicado. Ctrl+Z desfaz.`); } }, !path || !segments.length)}
+      <input type="number" min={-100} max={100} step={5} value={options.bulge} aria-label="Bojo em porcentagem (−100 a 100)" onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) nodeToolOptions.set({ bulge: Math.max(-100, Math.min(100, v)) }); }} onKeyDown={e => { if (e.key === 'Enter' && path) keep(bulgeSegments(path, marked, options.bulge)); }} /><span>%</span>
+    </span>
     <span className="command-divider" />
     {button('Juntar dois nós (pontas soltas)', Merge, () => path && run(marked.length === 2 ? joinNodes(path, marked[0], marked[1]) : null, 'Nós juntados. Ctrl+Z desfaz.', 'Juntar dois nós: marque exatamente duas pontas soltas (Shift+clique).'), !path || marked.length !== 2)}
     {button('Quebrar curva no nó', Scissors, () => path && run(breakAtNodes(path, marked), 'Curva quebrada no nó. Ctrl+Z desfaz.', 'Quebrar curva: marque um nó do meio (ou de um contorno fechado).'), !path || !marked.length)}
     {button('Fechar curva (liga as pontas)', CircleDashed, () => path && run(closeContours(path, marked), 'Curva fechada. Ctrl+Z desfaz.', 'Fechar curva: não há contorno aberto com 3 ou mais nós.'), !path)}
     {button('Extrair subcaminho', Ungroup, extract, !path || !marked.length)}
+    {button('Inverter direção da curva (dos contornos dos nós marcados ou de toda a curva)', ArrowRightLeft, () => { if (!path) return; const r = reverseDirection(path, marked); apply(r.path, null); setSelectedNodes(marked.map(i => r.map[i])); setMessage('Direção da curva invertida. Ctrl+Z desfaz.'); }, !path)}
+    {button('Estender curva para fechar: liga duas pontas soltas com uma reta', Route, () => path && run(marked.length === 2 ? extendToClose(path, marked[0], marked[1]) : null, 'Pontas ligadas por uma reta. Ctrl+Z desfaz.', 'Estender curva para fechar: marque exatamente duas pontas soltas (Shift+clique).'), !path || marked.length !== 2)}
     <span className="command-divider" />
+    {button('Esticar e escalar nós: 8 alças em volta dos nós marcados (marque 2 ou mais)', Scaling, () => toggleTransform('scale'), !path, options.transform === 'scale')}
+    {button('Girar e inclinar nós: 8 alças em volta dos nós marcados (marque 2 ou mais)', RotateCw, () => toggleTransform('rotate'), !path, options.transform === 'rotate')}
     {button('Alinhar nós na horizontal (mesma altura)', AlignHorizontalJustifyCenter, () => path && run(alignNodes(path, marked, 'horizontal'), 'Nós alinhados na horizontal.', 'Alinhar nós: marque 2 ou mais nós.'), !path || marked.length < 2)}
     {button('Alinhar nós na vertical (mesma coluna)', AlignVerticalJustifyCenter, () => path && run(alignNodes(path, marked, 'vertical'), 'Nós alinhados na vertical.', 'Alinhar nós: marque 2 ou mais nós.'), !path || marked.length < 2)}
     <span className="command-divider" />
@@ -118,6 +138,7 @@ export function NodeToolbar() {
     <span className="command-divider" />
     {button('Refletir nós horizontalmente', FlipHorizontal2, () => toggleMirror('h'), false, nodeMirror.h)}
     {button('Refletir nós verticalmente', FlipVertical2, () => toggleMirror('v'), false, nodeMirror.v)}
+    {button('Modo elástico: ao arrastar, os nós marcados mais longe andam menos (o mais longe anda a metade)', Magnet, () => { const elastic = !options.elastic; nodeToolOptions.set({ elastic }); setMessage(elastic ? 'Modo elástico ligado: marque vários nós e arraste um deles.' : 'Modo elástico desligado.'); }, false, options.elastic)}
     {!object && <span className="context-page">Clique em uma curva (Ctrl+Q converte formas e textos)</span>}
   </span>;
 }

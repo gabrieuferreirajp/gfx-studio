@@ -1,16 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/EditorContext';
-import { bendSegment, closestSegmentParameter, convertNode, filletCandidates, filletNeighbors, filletNodes, mirrorEdit, decodePath, encodePath, insertNode, moveHandle, moveNodes, removeNodes, segmentPoints, segmentToCurve, segmentToLine, type EditablePath, type PathGeometry } from '../geometry/nodeGeometry';
+import { addNodesAt, bendSegment, breakAtNodes, closestSegmentParameter, convertNode, elasticMove, filletCandidates, filletNeighbors, filletNodes, joinNodes, mirrorEdit, decodePath, encodePath, insertNode, moveHandle, moveNodes, nodeBoxMatrix, removeNodes, reverseDirection, segmentPoints, segmentToCurve, segmentToLine, segmentsToCurve, segmentsToLine, stepNode, transformNodes, type EditablePath, type PathGeometry } from '../geometry/nodeGeometry';
 import type { Point } from '../geometry/pathGeometry';
-import { inverse, matrixOf, transformPoint } from '../geometry/objectTransforms';
+import { inverse, matrixOf, multiply, transformPoint } from '../geometry/objectTransforms';
 import type { MenuItem } from '../workspace/ContextMenu';
 import { cropFromGeometry, imageAsPath, withCrop } from '../bitmap/imageCrop';
+import { useWorkspace } from '../workspace/WorkspaceContext';
+import { nodeToolOptions, useNodeToolOptions } from './nodeToolOptions';
+import type { NodeMode } from '../document/model';
 
+type Box = { x: number; y: number; width: number; height: number };
 type Drag = { pointerId: number; objectId: string; start: Point; path: EditablePath; original: PathGeometry; changed: boolean; started: boolean }
-  & ({ kind: 'nodes'; indexes: number[]; primary: number } | { kind: 'handle'; index: number; side: 'incoming' | 'outgoing' } | { kind: 'segment'; index: number; t: number } | { kind: 'fillet'; index: number; indexes: number[] });
+  & ({ kind: 'nodes'; indexes: number[]; primary: number } | { kind: 'handle'; index: number; side: 'incoming' | 'outgoing' } | { kind: 'segment'; index: number; t: number } | { kind: 'fillet'; index: number; indexes: number[] }
+  | { kind: 'box'; handle: number; mode: 'scale' | 'rotate'; indexes: number[]; box: Box; startWorld: Point });
+/** Caixa (no documento) dos nós marcados, para as 8 alças de Esticar/escalar e Girar/inclinar nós. */
+function worldNodeBox(path: EditablePath, indexes: number[], m: ReturnType<typeof matrixOf>): Box | null {
+  const pts = indexes.flatMap(i => path.nodes[i] ? [transformPoint(m, path.nodes[i])] : []);
+  if (pts.length < 2) return null;
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y), x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
 /** Ferramenta Forma (F10): nós, alças e segmentos, como no CorelDRAW. */
 export function useNodeEditing() {
-  const { tool, document, selectedId, select, selectedNodes, removeSelected, setSelectedNodes, dispatch, beginEdit, commitEdit, nodeMirror, viewport, setMessage } = useEditor();
+  const { tool, document, selectedId, select, selectedNodes, removeSelected, setSelectedNodes, dispatch, beginEdit, commitEdit, nodeMirror, viewport, setMessage } = useEditor(), { layout } = useWorkspace(), options = useNodeToolOptions();
   // Bitmap: os nós são os do contorno de recorte (CorelDRAW: Forma sobre a imagem ajusta o corte).
   const raw = document.objects.find(o => o.id === selectedId && (o.type === 'path' || o.type === 'image'));
   const image = raw?.type === 'image' ? raw : null;
@@ -54,7 +66,40 @@ export function useNodeEditing() {
       if (tool === 'nodes' && object && (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'a' && !(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]'))) {
         event.preventDefault(); event.stopImmediatePropagation(); setSelectedNodes(path.nodes.map((_, i) => i)); setMessage(`${path.nodes.length} nós marcados · Delete apaga · arraste para mover juntos`); return;
       }
-      if (tool !== 'nodes' || event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
+      const editable = event.target instanceof HTMLElement && !!event.target.closest('input, textarea, select, [contenteditable="true"]');
+      const handled = () => { event.preventDefault(); event.stopImmediatePropagation(); };
+      // Setas movem os nós marcados (Shift: superdeslocamento; Ctrl: microdeslocamento); um passo do Desfazer por toque.
+      const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[event.key];
+      if (tool === 'nodes' && object && arrow && selectedNodes.length && !editable && !event.altKey && !event.metaKey) {
+        handled(); stop();
+        const step = event.shiftKey ? layout.superNudge : event.ctrlKey ? layout.microNudge : layout.nudge, o = toLocal({ x: 0, y: 0 }), d = toLocal({ x: arrow[0] * step, y: arrow[1] * step });
+        apply(moveNodes(path, selectedNodes, { x: d.x - o.x, y: d.y - o.y })); return;
+      }
+      if (tool !== 'nodes' || event.ctrlKey || event.metaKey || event.altKey || editable) return;
+      const key = event.key.toLowerCase();
+      // Tab/Shift+Tab: nó seguinte/anterior; Home/End: primeiro/último (só com o foco no desenho, para não roubar o Tab dos botões).
+      const onCanvas = !(event.target instanceof HTMLElement) || event.target === window.document.body || !!event.target.closest('.workspace');
+      if (object && onCanvas && (event.key === 'Tab' || ((event.key === 'Home' || event.key === 'End') && !event.shiftKey))) {
+        handled(); const i = stepNode(path, selectedNodes.at(-1) ?? null, event.key === 'Tab' ? (event.shiftKey ? 'previous' : 'next') : event.key === 'Home' ? 'first' : 'last');
+        setSelectedNodes(i === null ? [] : [i]); return;
+      }
+      if (object && selectedNodes.length) {
+        // C, S e Y: cúspide, suave e simétrico (com nós marcados, as letras não trocam de ferramenta).
+        const modes: Record<string, NodeMode> = { c: 'corner', s: 'smooth', y: 'symmetric' }, names: Record<NodeMode, string> = { corner: 'de canto (cúspide)', smooth: 'suaves', symmetric: 'simétricos' };
+        if (!event.shiftKey && modes[key]) { handled(); stop(); apply(selectedNodes.reduce((p, i) => convertNode(p, i, modes[key]), path)); setMessage(`Nós ${names[modes[key]]}. Ctrl+Z desfaz.`); return; }
+        // + divide os trechos dos nós marcados; − apaga os nós marcados.
+        if (event.key === '+' || event.key === '=') { handled(); stop(); const r = addNodesAt(path, selectedNodes); apply(r.path, r.selection); setMessage(`${r.selection.length - selectedNodes.length} nó(s) adicionado(s). Ctrl+Z desfaz.`); return; }
+        if (event.key === '-') { handled(); stop(); remove(selectedNodes); return; }
+        // Shift+L Para linha, Shift+U Para curva, Shift+B Quebrar, Shift+J Juntar (como no TraceDraw).
+        if (event.shiftKey && ['l', 'u', 'b', 'j'].includes(key)) {
+          handled(); stop();
+          if (key === 'l') apply(segmentsToLine(path, selectedNodes));
+          else if (key === 'u') apply(segmentsToCurve(path, selectedNodes));
+          else if (key === 'b') apply(breakAtNodes(path, selectedNodes), []);
+          else { const joined = selectedNodes.length === 2 ? joinNodes(path, selectedNodes[0], selectedNodes[1]) : null; if (joined) apply(joined, []); else setMessage('Juntar dois nós: marque exatamente duas pontas soltas da mesma curva.'); }
+          return;
+        }
+      }
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault(); event.stopImmediatePropagation(); stop();
         remove(selectedNodes);
@@ -67,6 +112,13 @@ export function useNodeEditing() {
   });
   function down(target: Element, world: Point, pointerId: number, additive = false) {
     const point = toLocal(world);
+    const boxHandle = target.closest('[data-node-box]');
+    if (boxHandle && object) {
+      // Uma das 8 alças em volta dos nós marcados (Esticar/escalar ou Girar/inclinar nós).
+      const box = worldNodeBox(path, selectedNodes, matrixOf(object)), mode = nodeToolOptions.get().transform;
+      if (box && mode !== 'none') { beginEdit(); drag.current = { pointerId, objectId: object.id, start: point, path, original: geometryOf(), changed: false, started: false, kind: 'box', handle: Number(boxHandle.getAttribute('data-node-box')), mode, indexes: selectedNodes, box, startWorld: world }; }
+      return;
+    }
     const fillet = target.closest('[data-fillet-index]');
     if (fillet && object) {
       // Ponto de arredondar canto: com vários nós marcados, arredonda todos os cantos marcados juntos.
@@ -118,6 +170,12 @@ export function useNodeEditing() {
       next = d > 1e-6 ? filletNodes(g.path, g.indexes, d) : g.path;
       setMessage(`Arredondar canto${g.indexes.length > 1 ? ` (${g.indexes.length} cantos)` : ''}: arraste ao longo do lado · solte para aplicar`);
     }
+    else if (g.kind === 'box') {
+      // Esticar/escalar ou Girar/inclinar nós: a matriz vem do documento e é levada ao espaço do caminho.
+      const m = matrixOf(object!), w = nodeBoxMatrix(g.box, g.handle, g.mode, g.startWorld, world, ctrl);
+      next = transformNodes(g.path, g.indexes, multiply(inverse(m), multiply(w, m)));
+    }
+    else if (g.indexes.length > 1 && nodeToolOptions.get().elastic) next = elasticMove(g.path, g.indexes, g.primary, delta);
     else if (g.indexes.length > 1 && (nodeMirror.h || nodeMirror.v)) {
       // Refletir nós (CorelDRAW): o nó arrastado segue o mouse e os outros nós marcados se movem espelhados.
       const others = g.indexes.filter(i => i !== g.primary), mirrored = { x: nodeMirror.h ? -delta.x : delta.x, y: nodeMirror.v ? -delta.y : delta.y };
@@ -151,8 +209,12 @@ export function useNodeEditing() {
       if (!selectedNodes.includes(index)) setSelectedNodes([index]);
       return [
         { label: indexes.length > 1 ? `Excluir ${indexes.length} nós` : 'Excluir nó', key: 'Delete', run: () => remove(indexes) },
-        { label: 'Nó de canto (cúspide)', run: () => apply(indexes.reduce((p, i) => convertNode(p, i, 'corner'), path)) },
-        { label: 'Nó suave', run: () => apply(indexes.reduce((p, i) => convertNode(p, i, 'smooth'), path)) },
+        { label: 'Nó de canto (cúspide)', key: 'C', run:() => apply(indexes.reduce((p, i) => convertNode(p, i, 'corner'), path)) },
+        { label: 'Nó suave', key: 'S', run: () => apply(indexes.reduce((p, i) => convertNode(p, i, 'smooth'), path)) },
+        { label: 'Nó simétrico', key: 'Y', run: () => apply(indexes.reduce((p, i) => convertNode(p, i, 'symmetric'), path)) },
+        { label: 'Para linha (trecho que chega ao nó)', key: 'Shift+L', run: () => apply(segmentsToLine(path, indexes)) },
+        { label: 'Para curva (trecho que chega ao nó)', key: 'Shift+U', run: () => apply(segmentsToCurve(path, indexes)) },
+        { label: 'Inverter direção', run: () => { const r = reverseDirection(path, indexes); apply(r.path, indexes.map(i => r.map[i])); } },
       ];
     }
     if (!segment) return null;
@@ -173,5 +235,8 @@ export function useNodeEditing() {
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, d = 14 / viewport.zoom;
     return len * viewport.zoom < 40 ? null : { index, x: a.x + (b.x - a.x) / len * d, y: a.y + (b.y - a.y) / len * d };
   }).filter((f): f is { index: number; x: number; y: number } => !!f) : [];
-  return { path, object, marquee, fillets, down, move, stop, doubleClick, contextItems, isDragging: () => drag.current !== null || marqueeRef.current !== null };
+  // Alças de Esticar/escalar ou Girar/inclinar nós: com 2 ou mais nós marcados e um dos dois botões ligado.
+  const box = object && !drag.current && options.transform !== 'none' && selectedNodes.length >= 2 ? worldNodeBox(path, selectedNodes, matrixOf(object)) : null;
+  const nodeBox = box && options.transform !== 'none' ? { ...box, mode: options.transform } : null;
+  return { path, object, marquee, fillets, nodeBox, down, move, stop, doubleClick, contextItems, isDragging: () => drag.current !== null || marqueeRef.current !== null };
 }
