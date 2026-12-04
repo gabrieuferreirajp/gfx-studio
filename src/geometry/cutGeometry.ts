@@ -45,7 +45,7 @@ function itemCommands(item: paper.PathItem): PathCommand[] {
   return commands;
 }
 /** Novo caminho com o estilo de `base` (cores, caneta, transparência, camada e grupo). */
-function fromWorld(base: VectorObject, world: PathCommand[], name: string, open: boolean): VectorObject | null {
+export function fromWorld(base: VectorObject, world: PathCommand[], name: string, open: boolean): VectorObject | null {
   if (!world.length) return null;
   if (world.length > 10000) throw new Error('Resultado excede o limite de 10.000 comandos.');
   const box = normalizeCommands(world), m = matrixOf(base);

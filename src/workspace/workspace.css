@@ -377,7 +377,7 @@ button:hover:not(:disabled)>.menu-icon,button:focus-visible>.menu-icon{color:var
 .canvas-rulers svg{pointer-events:none}.canvas-rulers .ruler-hit{pointer-events:all}.ruler-hit-y{cursor:s-resize}.ruler-hit-x{cursor:e-resize}
 .canvas-rulers .guide-draft{stroke:#1f6fd1;stroke-width:1;stroke-dasharray:5 3}.canvas-rulers .guide-draft.outside{stroke:#c0392b}
 .desktop-app .theme-button.snap-menu{width:auto;display:inline-flex;align-items:center;gap:4px;padding:3px 6px}.snap-label{font-size:12px}
-.cursor-crop,.cursor-knife,.cursor-eraser{cursor:crosshair}.cursor-virtualDelete,.cursor-virtualDelete .vector-object{cursor:pointer}
+.cursor-crop,.cursor-knife,.cursor-eraser,.cursor-shapeBuilder{cursor:crosshair}.cursor-virtualDelete,.cursor-virtualDelete .vector-object{cursor:pointer}
 .workspace-settings .transform-header .dock-close{display:grid;place-items:center;width:24px;height:24px;min-width:0;padding:0;border:0;background:transparent;color:var(--text)}.workspace-settings .transform-header .dock-close:hover{background:var(--accent-bg)}
 
 /* Bloco 2: texto de parágrafo e texto em caminho */
