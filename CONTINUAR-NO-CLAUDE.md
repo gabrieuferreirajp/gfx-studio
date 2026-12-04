@@ -15,12 +15,17 @@ Abra a pasta no Claude Code e peça para ler `CLAUDE.md` e este arquivo. Não re
 - `electron/main.cjs` janela, protocolo `app://`, abrir/salvar, impressão · `electron/fonts.cjs` fontes do Windows · `electron/converters.cjs` Inkscape, tracedraw (CDR), LibreDWG (DWG), IA de fundo · `electron/backup.cjs` backup automático · `electron/preload.cjs` ponte para a interface.
 
 ## Decisões da auditoria de 30/11/2026 (valem daqui para frente)
-- **CDR abre pelo tracedraw → PDF → Inkscape** (todas as páginas, espaços/“º”/negrito corretos). Se o tracedraw falhar, volta ao Inkscape direto (só a 1ª página).
+- **CDR/PDF/AI/EPS abrem pelo formato .tdraw do TraceDraw** (`electron/converters.cjs` `toTdraw` → gzip → `src/io/importDocument.ts` `openViaTdraw` → `src/io/tdrawImport.ts`): texto editável com fonte e peso, todas as páginas (cada uma no seu tamanho, `DocumentPage.width/height`), camadas com nome, degradês e transparências. Se falhar, vale o caminho antigo tracedraw → PDF → Inkscape → SVG (a 1ª página só, se nem o tracedraw responder).
 - **Segurança do Electron:** política de conteúdo (CSP) no `main.cjs`; só o worker `boolean.worker` pode usar `eval` (Paper.js precisa). Qualquer biblioteca nova que use `eval`/scripts de fora será bloqueada: teste com `npm run smoke`. Permissões do navegador negadas, exceto área de transferência. Caminhos de arquivo pedidos pela interface: só locais e de formato conhecido (nunca `\\servidor`).
 - **Não reformatar o código em massa:** o estilo é compacto de propósito. O ESLint não mexe em formatação.
 - **Arquivos grandes** (`Canvas.tsx`, `EditorContext.tsx`, `usePaintBrush.tsx`): dividir só quando houver mudança neles.
 - **Commits pequenos**, um assunto por commit. Sem `Co-Authored-By` do Claude (preferência do usuário).
 - Arquivos com “(1)”, “(2)” no nome são cópias de download e ficam fora do git (`.gitignore`); eram todos vazios.
+
+## Ferramentas no estilo do TraceDraw (ramo melhorias/estilo-tracedraw)
+- Contorno e Linha de corte usam o motor `src/geometry/offsetGeometry.ts` (sem Paper.js, curvas lisas). Linha de corte: `src/geometry/cutLine.ts` + `src/workspace/CutLineDialog.tsx` (Ferramentas › Linha de corte), cor especial CutContour.
+- Construtor de formas (`shapeBuilder.ts`, `useShapeBuilder.tsx`), ferramenta Forma completa, Faca/Borracha (`cutGeometry.ts`), modo preto e branco com pontilhado (`OneBitDialog.tsx`), banner com bainha e ilhós (`banner.ts`), desempenho de seleção/zoom (`tests/performance.test.ts`).
+- O `smoke` só roda com o caminho do projeto entre aspas (a pasta agora é `GFX STUDIO`, com espaço).
 
 ## Pendências conhecidas
 - `MELHORIAS-PENDENTES.md`: texto de CDR/PDF do Corel (ligadura “ti” some em PDF; imagens de fundo de PDF; aviso “Couldn't parse text in PDF from UTF16” do Inkscape ainda sem análise). Itens de CDR 1–4 foram resolvidos pelo caminho tracedraw (conferir no uso).
