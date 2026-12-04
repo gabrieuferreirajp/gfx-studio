@@ -6,6 +6,7 @@ import { parseProject } from '../document/persistence.ts';
 import { worldCommands } from './worldGeometry.ts';
 import { flatten } from '../io/exporters.ts';
 import { resultCommands, type BooleanResult } from './booleanGeometry.ts';
+import { offsetCommands } from './offsetGeometry.ts';
 import { effectSelectionError, mixColor, type ContourParams, type SweepParams } from './effects.ts';
 
 type Point = { x: number; y: number };
@@ -22,36 +23,7 @@ function unionAll(shapes: paper.PathItem[]): paper.PathItem | null {
   while (shapes.length > 1) { const next: paper.PathItem[] = []; for (let i = 0; i < shapes.length; i += 2) next.push(shapes[i + 1] ? shapes[i].unite(shapes[i + 1], { insert: false }) : shapes[i]); shapes = next; }
   return shapes[0] ?? null;
 }
-/**
- * Área coberta por um traço de raio r sobre os contornos achatados. Junções: arredondadas (círculo em cada vértice),
- * retas (esquadria, limite 4 como no CorelDRAW; acima disso vira chanfro) ou chanfradas.
- */
 export type ContourCorners = 'miter' | 'round' | 'bevel';
-function strokeArea(scope: paper.PaperScope, contours: { points: Point[]; closed: boolean }[], r: number, corners: ContourCorners = 'round') {
-  const shapes: paper.PathItem[] = [];
-  for (const contour of contours) {
-    const points = contour.points.map(p => new scope.Point(p.x, p.y)).filter((p, i, all) => i === 0 || p.getDistance(all[i - 1]) > 1e-6);
-    if (contour.closed && points.length > 2 && points[0].getDistance(points.at(-1)!) <= 1e-6) points.pop();
-    const n = points.length, closed = contour.closed && n > 2;
-    for (let i = 0; i < n; i++) {
-      const a = points[i], b = closed ? points[(i + 1) % n] : points[i + 1];
-      if (b) { const nn = b.subtract(a).normalize(r).rotate(90, new scope.Point(0, 0)); shapes.push(new scope.Path({ segments: [a.add(nn), b.add(nn), b.subtract(nn), a.subtract(nn)], closed: true, insert: false })); }
-      const prev = closed ? points[(i - 1 + n) % n] : points[i - 1], next = b;
-      // Pontas de linha aberta e junções arredondadas: círculo (sem ele, ângulos pequenos deixam frestas).
-      if (corners === 'round' || !prev || !next) { shapes.push(new scope.Path.Circle({ center: a, radius: r, insert: false })); continue; }
-      const d1 = a.subtract(prev).normalize(), d2 = next.subtract(a).normalize();
-      if (Math.abs(d1.cross(d2)) < 1e-9 && d1.dot(d2) > 0) continue;
-      const n1 = d1.rotate(90, new scope.Point(0, 0)), n2 = d2.rotate(90, new scope.Point(0, 0)), denom = 1 + n1.dot(n2);
-      for (const side of [1, -1]) {
-        const p1 = a.add(n1.multiply(r * side)), p2 = a.add(n2.multiply(r * side));
-        const segments = corners === 'miter' && denom >= 0.125 ? [a, p1, a.add(n1.add(n2).multiply(r * side / denom)), p2] : [a, p1, p2];
-        shapes.push(new scope.Path({ segments, closed: true, insert: false }));
-      }
-    }
-  }
-  if (shapes.length > 12000) throw new Error('Forma complexa demais para este efeito. Simplifique a curva.');
-  return unionAll(shapes);
-}
 /** Converte o resultado em caminho do documento (geometria normalizada, como nas booleanas). */
 function pathObject(world: PathCommand[], name: string, fill: string, base: VectorObject, groupPath: string[]): VectorObject | null {
   if (!world.length) return null;
@@ -75,23 +47,15 @@ export function performContour(objects: VectorObject[], ids: string[], params: C
   for (const o of objects.filter(o => ids.includes(o.id))) {
     const world = worldCommands(o);
     if (!closedOnly(world)) continue;
-    const reach = params.direction === 'outside' ? offset * steps : 0;
-    const s = session(world, reach + 1);
-    try {
-      const base = s.item(world, o.fillRule ?? 'nonzero'), contours = flatten(world).map(c => ({ ...c, points: c.points.map(s.local) }));
-      const group = [...(o.groupPath ?? []), crypto.randomUUID()], start = o.fill !== 'none' ? o.fill : o.stroke && o.stroke !== 'none' ? o.stroke : '#000000';
-      const made: VectorObject[] = [];
-      for (let i = 1; i <= steps; i++) {
-        const area = strokeArea(s.scope, contours, offset * i * s.scale, params.corners ?? 'round');
-        if (!area) continue;
-        const result = params.direction === 'outside' ? base.unite(area, { insert: false }) : base.subtract(area, { insert: false });
-        result.reorient(false, true);
-        const object = pathObject(s.back(resultCommands(result)), `Contorno ${i}`, mixColor(start, params.endColor, i / steps), o, group);
-        if (object) made.push(object);
-      }
-      const original = { ...o, groupPath: group };
-      replaced.set(o.id, params.direction === 'outside' ? [...made.reverse(), original] : [original, ...made]);
-    } finally { s.scope.project.remove(); }
+    const group = [...(o.groupPath ?? []), crypto.randomUUID()], start = o.fill !== 'none' ? o.fill : o.stroke && o.stroke !== 'none' ? o.stroke : '#000000', sign = params.direction === 'outside' ? 1 : -1;
+    const made: VectorObject[] = [];
+    for (let i = 1; i <= steps; i++) {
+      // Deslocamento rápido (sem Paper.js): curvas lisas e sobreposições limpas pela regra de preenchimento.
+      const object = pathObject(offsetCommands(world, sign * offset * i, { rule: o.fillRule ?? 'nonzero', join: params.corners ?? 'round' }), `Contorno ${i}`, mixColor(start, params.endColor, i / steps), o, group);
+      if (object) made.push(object);
+    }
+    const original = { ...o, groupPath: group };
+    replaced.set(o.id, params.direction === 'outside' ? [...made.reverse(), original] : [original, ...made]);
   }
   return finish(objects, replaced, 'Contorno');
 }
