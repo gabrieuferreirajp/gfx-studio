@@ -735,3 +735,17 @@ body.picking-source .canvas-viewport{cursor:copy}
 .layers-footer button:hover:not(:disabled){background:var(--accent-bg);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
 .document-levels{border-top:1px solid var(--border);padding:4px 8px 8px;font-size:11px}
 .document-levels summary{cursor:pointer;color:var(--muted);padding:4px 0}
+.onebit-dialog{width:760px}
+.onebit-dialog .blur-body{grid-template-columns:auto 1fr}
+.onebit-previews{display:grid;grid-template-columns:repeat(2,auto);gap:8px;align-content:start;justify-content:center}
+.onebit-previews figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--muted)}
+.onebit-previews canvas{display:block;max-width:180px;border:1px solid var(--border);background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0 0/14px 14px;image-rendering:pixelated}
+.onebit-previews p{grid-column:1/-1;margin:0;font-size:11px;max-width:368px}
+.banner-dialog{width:760px}
+.banner-dialog .blur-body{grid-template-columns:320px 1fr}
+.banner-side{display:flex;flex-direction:column;gap:6px;font-size:11px}
+.banner-preview-box{background:var(--subtle);padding:8px}
+.banner-preview{display:block;width:100%;max-height:300px}
+.banner-edges{display:flex;flex-wrap:wrap;gap:4px 12px}
+.banner-dialog .blur-group legend .settings-check{margin:0;font-size:12px}
+.onebit-dialog .blur-buttons,.banner-dialog .blur-buttons{flex-wrap:wrap}
