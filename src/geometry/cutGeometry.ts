@@ -17,8 +17,14 @@ export interface CutParams {
   crop?: { x: number; y: number; width: number; height: number };
   /** Laço poligonal: mantém o que fica dentro (`keep`) ou apaga o que fica dentro (`remove`). */
   lasso?: { points: Point[]; mode: 'keep' | 'remove' };
-  knife?: { a: Point; b: Point };
-  erase?: { points: Point[]; radius: number };
+  /**
+   * Faca: linha de 2 pontos `a`→`b` (corta de lado a lado) ou, com `points`, à mão livre (segue o traço).
+   * `gap`: largura tirada ao longo do corte (Dividir = 0,01 mm; Espaço = a largura escolhida; ausente = corte exato).
+   * `keepOne`: as peças de cada objeto continuam um objeto só (com várias partes).
+   */
+  knife?: { a: Point; b: Point; points?: Point[]; gap?: number; keepOne?: boolean };
+  /** Borracha: `nib` redonda (padrão) ou quadrada; `tolerance` = tremida aceita no traço (2 px da tela). */
+  erase?: { points: Point[]; radius: number; nib?: 'round' | 'square'; tolerance?: number };
   /** Excluir segmento virtual: ponto clicado; `ids[0]` é o objeto clicado e os demais servem de cortadores. */
   point?: Point;
   /** Preenchimento inteligente: cores e caneta do novo objeto (o ponto vem em `point`). */
@@ -68,19 +74,134 @@ function fromWorldParts(base: VectorObject, world: PathCommand[], name: string, 
   return parts.flatMap((part, i) => { const o = fromWorld(base, part, `${name} (parte ${i + 1})`, true); return o ? [o] : []; });
 }
 const unite = (items: paper.PathItem[]): paper.PathItem => items.length === 1 ? items[0] : unite(Array.from({ length: Math.ceil(items.length / 2) }, (_, i) => items[2 * i + 1] ? items[2 * i].unite(items[2 * i + 1], { insert: false }) : items[2 * i]));
-/** Traço do pincel da borracha: círculos nos pontos e faixas entre eles, unidos. */
-function brush(scope: paper.PaperScope, points: Point[], radius: number): paper.PathItem {
-  const sampled: Point[] = [];
-  for (const p of points) { const last = sampled.at(-1); if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= radius * 0.4) sampled.push(p); }
-  if (points.length && sampled.at(-1) !== points.at(-1)) sampled.push(points.at(-1)!);
-  const pts = sampled.slice(0, 600), parts: paper.PathItem[] = pts.map(p => new scope.Path.Circle({ center: [p.x, p.y], radius, insert: false }));
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i], len = Math.hypot(b.x - a.x, b.y - a.y);
-    if (len < 1e-9) continue;
-    const nx = -(b.y - a.y) / len * radius, ny = (b.x - a.x) / len * radius;
-    parts.push(new scope.Path({ segments: [[a.x + nx, a.y + ny], [b.x + nx, b.y + ny], [b.x - nx, b.y - ny], [a.x - nx, a.y - ny]], closed: true, insert: false }));
+/** Ramer-Douglas-Peucker: tira os pontos que ficam a menos de `tolerance` da reta entre os vizinhos que ficam. */
+export function simplifyPolyline(points: Point[], tolerance: number): Point[] {
+  const pts = points.filter((p, i) => i === 0 || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 1e-9);
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length), stack: [number, number][] = [[0, pts.length - 1]];
+  keep[0] = 1; keep[pts.length - 1] = 1;
+  while (stack.length) {
+    const [a, b] = stack.pop()!, A = pts[a], B = pts[b], dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy);
+    let max = -1, at = -1;
+    for (let i = a + 1; i < b; i++) { const p = pts[i], d = len < 1e-12 ? Math.hypot(p.x - A.x, p.y - A.y) : Math.abs(dy * (p.x - A.x) - dx * (p.y - A.y)) / len; if (d > max) { max = d; at = i; } }
+    if (at > 0 && max > tolerance) { keep[at] = 1; stack.push([a, at], [at, b]); }
   }
-  return unite(parts);
+  return pts.filter((_, i) => keep[i]);
+}
+/** Comandos de um caminho aberto ajustado (simplify do Paper.js), sem o M inicial. */
+const curveCommands = (path: paper.Path): PathCommand[] => itemCommands(path).slice(1);
+/**
+ * Reajusta as bordas da faixa em Béziers: arestas longas (retas de verdade) ficam como estão; sequências de arestas
+ * curtas (arcos e trechos curvos achatados) viram poucas curvas, com erro menor que `tolerance`.
+ */
+function refitBand(scope: paper.PaperScope, band: paper.PathItem, tolerance: number, long: number): paper.PathItem {
+  const children = band instanceof scope.CompoundPath ? band.children as paper.Path[] : [band as paper.Path], commands: PathCommand[] = [];
+  for (const child of children) {
+    const flat = child.clone({ insert: false }) as paper.Path; flat.flatten(tolerance / 4);
+    const pts = flat.segments.map(s => ({ x: s.point.x, y: s.point.y })), n = pts.length;
+    if (n < 3) continue;
+    const isLong = (i: number) => Math.hypot(pts[(i + 1) % n].x - pts[i].x, pts[(i + 1) % n].y - pts[i].y) > long;
+    const start = pts.findIndex((_, i) => isLong(i));
+    if (start < 0) { flat.closed = true; flat.simplify(tolerance * tolerance); commands.push(...itemCommands(flat)); continue; }
+    commands.push({ type: 'M', x: pts[start].x, y: pts[start].y });
+    let run: Point[] = [];
+    const flush = () => {
+      if (run.length >= 3) { const fit = new scope.Path({ segments: run.map(p => [p.x, p.y]), insert: false }); fit.simplify(tolerance * tolerance); commands.push(...curveCommands(fit)); }
+      else if (run.length === 2) commands.push({ type: 'L', x: run[1].x, y: run[1].y });
+      run = [];
+    };
+    for (let k = 0; k < n; k++) {
+      const i = (start + k) % n, j = (i + 1) % n;
+      if (isLong(i)) { flush(); commands.push({ type: 'L', x: pts[j].x, y: pts[j].y }); run = [pts[j]]; }
+      else { if (!run.length) run = [pts[i]]; run.push(pts[j]); }
+    }
+    flush(); commands.push({ type: 'Z' });
+  }
+  if (!commands.length) return band;
+  // Regra nonzero: um cruzamento mínimo do reajuste não abre furo na faixa (os furos de verdade vêm no sentido contrário).
+  const result = new scope.CompoundPath({ pathData: commandsToSvg(commands), insert: false }); result.fillRule = 'nonzero';
+  return result;
+}
+/** Fresta do “Dividir” da faca: 0,01 mm (em px de 96 dpi). */
+export const KNIFE_HAIR = 0.01 * 96 / 25.4;
+/**
+ * Faixa de um traço (borracha e faca à mão livre). A linha do mouse é afinada (RDP, `tolerance`) e, com `smooth`,
+ * ajustada em curvas; a faixa junta trechos retos e juntas redondas e as bordas voltam a ser poucas Béziers.
+ * Assim a borda que fica no objeto é lisa e com poucos nós. Ponta quadrada: retângulos com cantos em esquadria.
+ * TODO: trocar pelo motor de deslocamento (offset) compartilhado quando ele existir (trabalho do “contorno”).
+ */
+export function strokeBand(scope: paper.PaperScope, points: Point[], radius: number, options: { nib?: 'round' | 'square'; tolerance?: number; smooth?: boolean } = {}): paper.PathItem {
+  const nib = options.nib ?? 'round', smooth = options.smooth !== false, tol = Math.max(options.tolerance ?? 0, radius / 10, 1e-6);
+  // Tremida da mão: média móvel curta (pesos 1-2-3-2-1) antes de afinar; as pontas do traço ficam onde estão.
+  const steady = smooth && points.length > 4 ? points.map((p, i) => {
+    if (i < 2 || i > points.length - 3) return p;
+    const w = [1, 2, 3, 2, 1]; let x = 0, y = 0;
+    for (let k = -2; k <= 2; k++) { x += points[i + k].x * w[k + 2]; y += points[i + k].y * w[k + 2]; }
+    return { x: x / 9, y: y / 9 };
+  }) : points;
+  let line = simplifyPolyline(steady, smooth ? tol / 2 : tol);
+  if (!line.length) throw new Error('Arraste a borracha sobre o objeto.');
+  if (line.length === 1 || line.every(p => Math.hypot(p.x - line[0].x, p.y - line[0].y) < 1e-9)) {
+    const c = line[0];
+    return nib === 'square' ? new scope.Path.Rectangle({ point: [c.x - radius, c.y - radius], size: [2 * radius, 2 * radius], insert: false }) : new scope.Path.Circle({ center: [c.x, c.y], radius, insert: false });
+  }
+  const parts: paper.PathItem[] = [];
+  if (nib === 'square') {
+    // Cada trecho é um retângulo estendido pela meia largura nas duas pontas (pontas quadradas e juntas em esquadria).
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i], len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 1e-9) continue;
+      const d = { x: (b.x - a.x) / len * radius, y: (b.y - a.y) / len * radius }, nx = -d.y, ny = d.x;
+      parts.push(new scope.Path({ segments: [[a.x - d.x + nx, a.y - d.y + ny], [b.x + d.x + nx, b.y + d.y + ny], [b.x + d.x - nx, b.y + d.y - ny], [a.x - d.x - nx, a.y - d.y - ny]], closed: true, insert: false }));
+    }
+    return unite(parts);
+  }
+  if (smooth && line.length > 2) {
+    // Ajuste de curvas da linha afinada; depois ela é achatada fino só para montar a faixa.
+    const fit = new scope.Path({ segments: line.map(p => [p.x, p.y]), insert: false });
+    fit.simplify(tol * tol); fit.flatten(Math.max(radius / 20, tol / 4));
+    line = fit.segments.map(s => ({ x: s.point.x, y: s.point.y })).slice(0, 4000);
+  }
+  // Contorno da faixa num passo só (como os traçadores de contorno): lado esquerdo indo, ponta redonda, lado direito
+  // voltando, ponta redonda. Nas viradas, o lado de fora ganha um arco e o de dentro passa pelo ponto da linha;
+  // a regra nonzero resolve as sobreposições (resolveCrossings + reorient do Paper.js), sem unir milhares de peças.
+  const pts = line.filter((p, i) => i === 0 || Math.hypot(p.x - line[i - 1].x, p.y - line[i - 1].y) > 1e-9);
+  const dirs = pts.slice(1).map((p, i) => { const l = Math.hypot(p.x - pts[i].x, p.y - pts[i].y); return { x: (p.x - pts[i].x) / l, y: (p.y - pts[i].y) / l }; });
+  const off = (p: Point, d: Point, s: number) => ({ x: p.x - d.y * radius * s, y: p.y + d.x * radius * s });
+  const arc = (c: Point, from: Point, sweep: number, out: Point[]) => {
+    const steps = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 18))), a0 = Math.atan2(from.y - c.y, from.x - c.x);
+    for (let k = 0; k <= steps; k++) { const a = a0 + sweep * k / steps; out.push({ x: c.x + Math.cos(a) * radius, y: c.y + Math.sin(a) * radius }); }
+  };
+  const side = (s: number) => {
+    const out: Point[] = [off(pts[0], dirs[0], s)];
+    for (let j = 1; j < pts.length - 1; j++) {
+      const d0 = dirs[j - 1], d1 = dirs[j], turn = Math.atan2(d0.x * d1.y - d0.y * d1.x, d0.x * d1.x + d0.y * d1.y), p = pts[j];
+      if (s * turn <= 0) arc(p, off(p, d0, s), turn, out); else out.push(off(p, d0, s), p, off(p, d1, s));
+    }
+    out.push(off(pts[pts.length - 1], dirs[dirs.length - 1], s));
+    return out;
+  };
+  const outline: Point[] = side(1);
+  arc(pts[pts.length - 1], outline[outline.length - 1], -Math.PI, outline);
+  outline.push(...side(-1).reverse());
+  arc(pts[0], outline[outline.length - 1], -Math.PI, outline);
+  const raw = new scope.CompoundPath({ children: [new scope.Path({ segments: outline.map(p => [p.x, p.y]), closed: true, insert: false })], insert: false });
+  raw.fillRule = 'nonzero';
+  const band = (raw as unknown as { resolveCrossings(): paper.CompoundPath }).resolveCrossings().reorient(true, true);
+  return smooth ? refitBand(scope, band, Math.min(tol / 2, radius / 8), radius * 4) : band;
+}
+/** Separa um resultado em peças: cada contorno externo com os seus furos (contornos de resultado não se cruzam). */
+function separatePieces(scope: paper.PaperScope, item: paper.PathItem): paper.PathItem[] {
+  const all = item instanceof scope.CompoundPath ? item.children as paper.Path[] : [item as paper.Path];
+  const children = all.filter(c => c.segments.length > 1 && Math.abs(c.area) > 1e-9);
+  if (children.length <= 1) return children.length ? [item] : [];
+  const info = children.map(c => { const p = c.clone({ insert: false }) as paper.Path; p.clockwise = true; return { c, p, area: Math.abs(c.area), at: c.firstSegment.point }; });
+  const depth = info.map(k => info.filter(o => o !== k && o.area > k.area && o.p.contains(k.at)).length);
+  return info.flatMap((outer, i) => {
+    if (depth[i] % 2) return [];
+    const holes = info.filter((h, j) => depth[j] === depth[i] + 1 && h.area < outer.area && outer.p.contains(h.at));
+    return [new scope.CompoundPath({ children: [outer.c, ...holes.map(h => h.c)].map(c => c.clone({ insert: false })), insert: false })];
+  });
 }
 const FAR = 1e6;
 /**
@@ -162,32 +283,64 @@ export function performCut(objects: VectorObject[], ids: string[], operation: Cu
         put(o, [result.length ? withCrop(o, cropFromWorld(o, result)) : null]);
       }
     } else if (operation === 'knife') {
-      const k = params.knife; if (!k || Math.hypot(k.b.x - k.a.x, k.b.y - k.a.y) < 1e-6) throw new Error('Arraste a faca atravessando o objeto.');
-      const len = Math.hypot(k.b.x - k.a.x, k.b.y - k.a.y), d = { x: (k.b.x - k.a.x) / len, y: (k.b.y - k.a.y) / len }, n = { x: -d.y, y: d.x };
-      const line = new scope.Path.Line({ from: [k.a.x, k.a.y], to: [k.b.x, k.b.y], insert: false });
-      const half = (s: number) => new scope.Path({ segments: [[k.a.x - d.x * FAR, k.a.y - d.y * FAR], [k.b.x + d.x * FAR, k.b.y + d.y * FAR], [k.b.x + d.x * FAR + s * n.x * FAR, k.b.y + d.y * FAR + s * n.y * FAR], [k.a.x - d.x * FAR + s * n.x * FAR, k.a.y - d.y * FAR + s * n.y * FAR]], closed: true, insert: false });
+      const k = params.knife, free = !!k?.points && k.points.length >= 2;
+      if (!k || (!free && Math.hypot(k.b.x - k.a.x, k.b.y - k.a.y) < 1e-6)) throw new Error('Arraste a faca atravessando o objeto.');
+      const gap = Math.max(0, k.gap ?? 0);
+      let line: paper.Path, pieces: (shape: paper.PathItem) => paper.PathItem[];
+      if (free) {
+        // Mão livre: o corte segue o traço desenhado; tira uma fresta (no mínimo a do Dividir) ao longo dele.
+        const pts = simplifyPolyline(k.points!, Math.max(gap, KNIFE_HAIR) / 4);
+        line = new scope.Path({ segments: pts.map(p => [p.x, p.y]), insert: false });
+        const band = strokeBand(scope, pts, Math.max(gap, KNIFE_HAIR) / 2, { smooth: false });
+        pieces = shape => separatePieces(scope, shape.subtract(band, { insert: false }));
+      } else {
+        // Linha de 2 pontos: corta de lado a lado, seguindo a reta além das pontas; com fresta, cada lado recua gap/2.
+        const len = Math.hypot(k.b.x - k.a.x, k.b.y - k.a.y), d = { x: (k.b.x - k.a.x) / len, y: (k.b.y - k.a.y) / len }, n = { x: -d.y, y: d.x };
+        line = new scope.Path.Line({ from: [k.a.x, k.a.y], to: [k.b.x, k.b.y], insert: false });
+        const half = (s: number) => { const o = { x: s * n.x * gap / 2, y: s * n.y * gap / 2 }, a = { x: k.a.x + o.x, y: k.a.y + o.y }, b = { x: k.b.x + o.x, y: k.b.y + o.y }; return new scope.Path({ segments: [[a.x - d.x * FAR, a.y - d.y * FAR], [b.x + d.x * FAR, b.y + d.y * FAR], [b.x + d.x * FAR + s * n.x * FAR, b.y + d.y * FAR + s * n.y * FAR], [a.x - d.x * FAR + s * n.x * FAR, a.y - d.y * FAR + s * n.y * FAR]], closed: true, insert: false }); };
+        pieces = shape => [half(1), half(-1)].flatMap(h => separatePieces(scope, shape.intersect(h, { insert: false })));
+      }
+      // Corta o que o traço cruza ou o que tem uma ponta do traço dentro (a reta de 2 pontos segue além das pontas).
+      const touches = (shape: paper.PathItem) => shape.getIntersections(line).length > 0 || (!free && (shape.contains(line.firstSegment.point) || shape.contains(line.lastSegment.point)));
       for (const o of targets) {
         const shape = item(o);
-        if (!shape.getIntersections(line).length) continue;
-        if (isClosed(o)) { put(o, [fromWorldParts(o, itemCommands(shape.intersect(half(1), { insert: false })), `${o.name} (parte 1)`, false), fromWorldParts(o, itemCommands(shape.intersect(half(-1), { insert: false })), `${o.name} (parte 2)`, false)]); continue; }
+        if (!touches(shape)) continue;
+        if (isClosed(o)) {
+          // Cada peça separada vira um objeto (Manter como um objeto: um objeto de várias partes); se sobra uma peça só, nada muda.
+          const cut = pieces(shape);
+          if (cut.length < 2) continue;
+          put(o, k.keepOne ? [fromWorldParts(o, cut.flatMap(itemCommands), o.name, false)] : cut.map((p, i) => fromWorldParts(o, itemCommands(p), `${o.name} (parte ${i + 1})`, false)));
+          continue;
+        }
         // Caminho aberto: separa nos pontos em que a faca o cruza.
-        const pieces: paper.Path[] = [];
+        if (!shape.getIntersections(line).length) continue;
+        const parts: paper.Path[] = [];
         for (const child of (shape.children as paper.Path[]).map(c => c.clone({ insert: false }) as paper.Path)) {
           const offsets = [...new Set(child.getIntersections(line).map(l => l.offset))].sort((a, b) => b - a);
           const rest: paper.Path = child;
-          for (const off of offsets) { if (off < 1e-6 || off > rest.length - 1e-6) continue; const tail = rest.splitAt(rest.getLocationAt(off)); if (tail) pieces.push(tail); }
-          pieces.push(rest);
+          for (const off of offsets) { if (off < 1e-6 || off > rest.length - 1e-6) continue; const tail = rest.splitAt(rest.getLocationAt(off)); if (tail) parts.push(tail); }
+          parts.push(rest);
         }
-        put(o, pieces.reverse().map((p, i) => fromWorldParts(o, itemCommands(p), `${o.name} (parte ${i + 1})`, true)));
+        put(o, parts.reverse().map((p, i) => fromWorldParts(o, itemCommands(p), `${o.name} (parte ${i + 1})`, true)));
+      }
+      // Bitmaps: cada peça é a imagem inteira com um recorte próprio (editável na ferramenta Forma), como no TraceDraw.
+      for (const o of objects.filter(o => ids.includes(o.id) && o.type === 'image' && !o.clipParent && !objects.some(c => c.clipParent === o.id))) {
+        const shape = new scope.CompoundPath({ pathData: commandsToSvg(cropWorld(o)), insert: false }); shape.fillRule = 'evenodd';
+        if (!touches(shape)) continue;
+        const cut = pieces(shape);
+        if (cut.length < 2) continue;
+        put(o, k.keepOne ? [withCrop(o, cropFromWorld(o, cut.flatMap(itemCommands)))] : cut.map((p, i) => { const piece = withCrop(o, cropFromWorld(o, itemCommands(p))); return i ? { ...piece, id: crypto.randomUUID(), name: `${o.name} (parte ${i + 1})` } : piece; }));
       }
     } else if (operation === 'erase') {
       const e = params.erase; if (!e || !e.points.length || !(e.radius > 0)) throw new Error('Arraste a borracha sobre o objeto.');
-      const b = brush(scope, e.points, e.radius);
+      const b = strokeBand(scope, e.points, e.radius, { nib: e.nib, tolerance: e.tolerance });
       for (const o of targets) {
         const shape = item(o);
         // Só altera o que o pincel tocou: cruzou o contorno ou cobriu o objeto inteiro.
         const first = (shape.children[0] as paper.Path | undefined)?.firstSegment?.point;
-        if (!shape.bounds.intersects(b.bounds) || (!shape.getIntersections(b).length && !(first && b.contains(first)))) continue;
+        // Também quando o traço fica todo dentro do objeto (abre um buraco, como o clique que apaga um ponto).
+        const inside = (b instanceof scope.CompoundPath ? (b.children[0] as paper.Path | undefined) : (b as paper.Path))?.firstSegment?.point;
+        if (!shape.bounds.intersects(b.bounds) || (!shape.getIntersections(b).length && !(first && b.contains(first)) && !(inside && isClosed(o) && shape.contains(inside)))) continue;
         const closed = isClosed(o), result = shape.subtract(b, closed ? { insert: false } : { insert: false, trace: false });
         put(o, [fromWorldParts(o, itemCommands(result), o.name, !closed)]);
       }
@@ -220,7 +373,7 @@ export function performCut(objects: VectorObject[], ids: string[], operation: Cu
       const nowOpen = keep.length > 0 || !isClosed(target) || others.some(p => !p.closed);
       put(target, [fromWorldParts(target, world, target.name, nowOpen && (keep.length > 0 || !isClosed(target)))]);
     }
-    if (!replaced.size) throw new Error(operation === 'knife' ? 'A faca não atravessou nenhum objeto (textos e bitmaps: converta em curvas).' : operation === 'erase' ? 'A borracha não tocou em nenhuma forma.' : operation === 'crop' ? 'Nada foi cortado: a área não toca nenhuma forma ou bitmap (textos: converta em curvas, Ctrl+Q).' : 'Nenhuma forma ou linha para cortar (textos e bitmaps: converta em curvas, Ctrl+Q).');
+    if (!replaced.size) throw new Error(operation === 'knife' ? 'A faca não atravessou nenhum objeto de um lado a outro (textos: converta em curvas, Ctrl+Q).' : operation === 'erase' ? 'A borracha não tocou em nenhuma forma.' : operation === 'crop' ? 'Nada foi cortado: a área não toca nenhuma forma ou bitmap (textos: converta em curvas, Ctrl+Q).' : 'Nenhuma forma ou linha para cortar (textos e bitmaps: converta em curvas, Ctrl+Q).');
     const output = objects.flatMap(o => replaced.has(o.id) ? replaced.get(o.id)! : [o]);
     parseProject(JSON.stringify({ version: 1, id: 'cut-validation', name: 'Cut', artboard: { width: 1, height: 1 }, objects: output }));
     return { objects: output, resultId: resultIds[0] ?? null, resultIds };
