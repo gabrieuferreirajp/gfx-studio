@@ -147,6 +147,13 @@ if (process.env.VECTORSTUDIO_PROFILE) app.setPath('userData', path.resolve(proce
 else app.setPath('userData', path.join(app.getPath('appData'), 'Vector Studio'));
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
+  // Fechamento inesperado: um arquivo "em uso" existe enquanto o programa roda e some ao sair normalmente. Se ele já existe ao abrir,
+  // a execução anterior travou (ou o Windows desligou): só então a recuperação de documentos aparece sozinha.
+  const RUNNING = path.join(app.getPath('userData'), 'em-uso.lock');
+  let previousCrash = false;
+  try { previousCrash = fs.existsSync(RUNNING); fs.mkdirSync(path.dirname(RUNNING), { recursive: true }); fs.writeFileSync(RUNNING, String(Date.now())); } catch { /* sem pasta de dados: não avisa */ }
+  app.on('will-quit', () => { try { fs.rmSync(RUNNING, { force: true }); } catch { /* já removido */ } });
+  ipcMain.handle('vs:previous-crash', () => previousCrash);
   app.on('second-instance', (_event, argv) => { if (window) { if (window.isMinimized()) window.restore(); window.focus(); } sendFile(projectArgument(argv)); });
   app.whenReady().then(() => {
     protocol.handle('app', async request => {

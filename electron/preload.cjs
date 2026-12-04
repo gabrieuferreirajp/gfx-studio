@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('vectorStudioDesktop', {
   fontFaces: () => ipcRenderer.invoke('vs:font-faces'),
   convertExternal: (bytes, name, page) => ipcRenderer.invoke('vs:convert-external', { bytes, name, page }),
   cdrToPdf: bytes => ipcRenderer.invoke('vs:cdr-to-pdf', { bytes }),
+  previousCrash: () => ipcRenderer.invoke('vs:previous-crash'),
   toTdraw: (bytes, ext) => ipcRenderer.invoke('vs:to-tdraw', { bytes, ext }),
   pdfPageCount: bytes => ipcRenderer.invoke('vs:pdf-page-count', { bytes }),
   openDialog: () => ipcRenderer.invoke('vs:open-dialog'),

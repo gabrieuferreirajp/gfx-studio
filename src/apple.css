@@ -213,3 +213,23 @@ dialog .dock-close:hover,.blur-header .dock-close:hover{background:rgba(120,120,
 }
 /* Texto direto na tela (como no CorelDRAW e no TraceDraw): o editor é só o texto e o cursor, sem caixa de formulário em volta. */
 .desktop-app textarea.canvas-text-editor:not(.path-text-editor),.desktop-app textarea.canvas-text-editor:not(.path-text-editor):focus{background:transparent;border:0;border-radius:0;padding:0;min-height:0;box-shadow:none;outline:none}
+
+/* Itens selecionados em tom sobre tom: um cinza-azulado um pouco mais escuro que o fundo (e mais claro no tema escuro),
+   com o ícone na cor do texto, em vez do azul forte. O azul fica só para foco e botões principais. */
+.desktop-app{--sel-bg:#dde1e6;--sel-line:#aab1bb;--sel-fg:#1f2328;--accent-bg:#e3e6ea}
+.desktop-app.dark{--sel-bg:#4a4e55;--sel-line:#707680;--sel-fg:#f1f3f5;--accent-bg:#3f434a}
+.desktop-app .tool-button.active,.desktop-app .tool-button[aria-pressed=true],.desktop-app .toolbar .tool-button.active,.desktop-app .theme-button.active,.desktop-app .command-icon.active,.desktop-app .text-toggle.active,.desktop-app .tool-options button[aria-pressed=true],.desktop-app .corel-bar .corner-type.active,.desktop-app .corel-bar .ratio-lock.active,.desktop-app .corel-bar .corner-lock.active,.desktop-app .shaping-ops .active,.desktop-app .print-preview-tools button.active,.desktop-app .layers-locks>button[aria-pressed=true],.desktop-app .pen-choices .pen-choice.active,.desktop-app .tool-flyout button.active,.effects-flyout button.active,.effects-flyout button[aria-checked=true],.workspace-settings .icon-group button.active,.workspace-settings .fill-tabs button.active,.workspace-settings .blur-shapes button.active,.workspace-settings .pen-style-list button[aria-selected=true]{background:var(--sel-bg)!important;border-color:var(--sel-line)!important;color:var(--sel-fg)!important;box-shadow:inset 0 0 0 1px var(--sel-line)!important;outline:0!important}
+.effects-flyout button.active:hover,.effects-flyout button[aria-checked=true]:hover{background:var(--sel-bg)!important;color:var(--sel-fg)!important}
+.document-tab.active,.page-tab.active,.document-tab[aria-selected=true],.page-tab[aria-selected=true],.document-tab.is-active{box-shadow:inset 0 -2px 0 var(--muted)!important}
+.document-tabs .document-tab.active{box-shadow:inset 0 -2px 0 var(--muted)!important}
+.layer-row.selected,.object-row.selected,.layer-row.is-selected,.object-row.is-selected,.layer.selected,.layer-row.active{background:var(--sel-bg)!important;box-shadow:inset 0 0 0 1px var(--sel-line)!important}
+.layer-row.active .layer-name{color:var(--sel-fg)}
+.docker-tabs button[aria-selected=true]{background:var(--sel-bg);box-shadow:inset 2px 0 0 var(--sel-line);color:var(--sel-fg)}
+/* "Sem preenchimento" da paleta do documento: mesma caixinha da paleta de cores (quadrado branco com a barra vermelha). */
+.desktop-app .document-palette .document-palette-none{width:15px;height:15px;font-size:0;color:transparent;border:0;box-shadow:inset 0 0 0 .5px #0002;background:linear-gradient(to top right,#fff 45%,#e5333d 45%,#e5333d 55%,#fff 55%)}
+/* Arquivos recentes: o x tira o arquivo da lista (o arquivo não é apagado). */
+.welcome-tile-wrap{position:relative;display:inline-flex}
+.welcome-tile-remove{position:absolute;top:3px;right:3px;width:20px;height:20px;display:grid;place-items:center;padding:0;border:1px solid var(--border);border-radius:50%;background:var(--surface);color:var(--muted);opacity:.7;cursor:pointer}
+.welcome-tile-wrap:hover .welcome-tile-remove,.welcome-tile-remove:focus-visible{opacity:1}
+.welcome-tile-remove:hover{color:#c62828;border-color:#c62828}
+.welcome-tab.active,.welcome-tab[aria-selected=true]{background:var(--sel-bg)!important;color:var(--sel-fg)!important}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/EditorContext';
 import { backupStore, recoverableBackups, type BackupEntry } from '../state/autoBackup';
 import { parseProject } from '../document/persistence';
+import { desktop } from '../io/desktop';
 
 /**
  * Recuperação (como o CorelDRAW após um travamento): ao abrir, lista os backups automáticos deixados por uma
@@ -11,7 +12,10 @@ export function RecoveryDialog() {
   const editor = useEditor(), latest = useRef(editor); latest.current = editor;
   const ref = useRef<HTMLDialogElement>(null);
   const [entries, setEntries] = useState<BackupEntry[]>([]), [chosen, setChosen] = useState<Set<string>>(new Set()), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  useEffect(() => { let alive = true; void recoverableBackups().then(list => { if (alive && list.length) { setEntries(list); setChosen(new Set(list.map(b => b.key))); } }); return () => { alive = false; }; }, []);
+  // Abre sozinha só depois de um fechamento inesperado; o menu Arquivo › Recuperar documentos abre quando você quiser.
+  const load = (announce: boolean) => { let alive = true; void (async () => { const list = await recoverableBackups(); if (!alive) return; if (list.length) { setEntries(list); setChosen(new Set(list.map(b => b.key))); } else if (announce) latest.current.setMessage('Não há documentos para recuperar.'); })(); return () => { alive = false; }; };
+  useEffect(() => { let stop = () => {}; void (async () => { const crashed = desktop?.previousCrash ? await desktop.previousCrash().catch(() => false) : true; if (crashed) stop = load(false); })(); return () => stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const ask = () => { load(true); }; window.addEventListener('vectorstudio:recover', ask); return () => window.removeEventListener('vectorstudio:recover', ask); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const d = ref.current; if (d && entries.length && !d.open) d.showModal(); if (d && !entries.length && d.open) d.close(); }, [entries.length]);
   const selected = entries.filter(b => chosen.has(b.key));
   async function recover() {
@@ -44,7 +48,7 @@ export function RecoveryDialog() {
     <p>O GFX Studio não foi fechado normalmente da última vez. Estes documentos tinham alterações não salvas guardadas pelo backup automático:</p>
     <ul className="recovery-list">{entries.map(b => <li key={b.key}><label className="settings-check"><input type="checkbox" checked={chosen.has(b.key)} onChange={e => toggle(b.key, e.target.checked)} /><span><strong>{b.name}</strong><small>{new Date(b.saved).toLocaleString('pt-BR')}{b.path ? ` · original: ${b.path}` : ' · nunca salvo'}</small></span></label></li>)}</ul>
     {error && <p className="form-error" role="alert">{error}</p>}
-    <p className="muted">"Agora não" mantém os backups para a próxima abertura.</p>
+    <p className="muted">"Agora não" mantém as cópias; para recuperar depois, use Arquivo › Recuperar documentos.</p>
     <footer>
       <button type="button" disabled={busy || !selected.length} onClick={() => void discard()}>Excluir</button>
       <span className="paint-dialog-buttons">

@@ -60,7 +60,8 @@ export async function refreshThumbnails(paths: string[]): Promise<boolean> {
   return changed;
 }
 function rememberRecent(path: string, name: string) { try { localStorage.setItem(RECENT, JSON.stringify([{ path, name }, ...recentFiles().filter(f => f.path.toLowerCase() !== path.toLowerCase())].slice(0, 10))); } catch { /* preferências indisponíveis */ } }
-function forgetRecent(path: string) { try { localStorage.setItem(RECENT, JSON.stringify(recentFiles().filter(f => f.path !== path))); } catch { /* preferências indisponíveis */ } }
+/** Tira o arquivo da lista de recentes (e a miniatura guardada); o arquivo em si não é apagado. */
+export function forgetRecent(path: string) { try { localStorage.setItem(RECENT, JSON.stringify(recentFiles().filter(f => f.path !== path))); localStorage.removeItem(THUMB + path.toLowerCase()); } catch { /* preferências indisponíveis */ } }
 export const openRecent = (path: string) => window.dispatchEvent(new CustomEvent('vectorstudio:open-recent', { detail: path }));
 
 export function finishEditing() {

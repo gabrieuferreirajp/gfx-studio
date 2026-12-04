@@ -1,13 +1,13 @@
 import { MAX_PAGE } from '../document/model';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { FilePlus2, FolderOpen, LayoutTemplate, Plus } from 'lucide-react';
+import { FilePlus2, FolderOpen, LayoutTemplate, Plus, X } from 'lucide-react';
 import { useEditor } from '../state/EditorContext';
 import { createDocument } from '../document/model';
 import { documentUnits, fromUnit, toUnit, unitDefinitions, type DocumentUnit } from '../document/units';
 import { pageSizes } from './PageControls';
 import { socialFormats } from './socialMedia';
-import { openRecent, recentFiles, recentThumbnail, refreshThumbnails } from '../state/useProjectFiles';
+import { forgetRecent, openRecent, recentFiles, recentThumbnail, refreshThumbnails } from '../state/useProjectFiles';
 import { desktop } from '../io/desktop';
 import { useDialogDrag } from './useDialogDrag';
 
@@ -86,10 +86,10 @@ export function WelcomeScreen({ openFile }: { openFile: () => void }) {
     <div className="welcome-main">
       <div className="welcome-row">
         <button type="button" className="welcome-tile" onClick={() => setDialog({ kind: 'new' })}><span className="welcome-thumb welcome-thumb-new"><Plus size={40} strokeWidth={1.4} /></span><strong>Novo documento…</strong></button>
-        {recents.map(r => { const thumb = recentThumbnail(r.path), bytes = sizes[r.path]; return <button key={r.path} type="button" className={`welcome-tile ${bytes === null ? 'missing' : ''}`} title={bytes === null ? `${r.path} (arquivo não encontrado)` : r.path} onClick={() => openRecent(r.path)}>
+        {recents.map(r => { const thumb = recentThumbnail(r.path), bytes = sizes[r.path]; return <span key={r.path} className="welcome-tile-wrap"><button type="button" className={`welcome-tile ${bytes === null ? 'missing' : ''}`} title={bytes === null ? `${r.path} (arquivo não encontrado)` : r.path} onClick={() => openRecent(r.path)}>
           <span className="welcome-thumb">{thumb ? <img src={thumb} alt="" /> : <FilePlus2 size={30} strokeWidth={1.2} />}</span>
           <strong>{r.name.replace(/\.(?:gfxs|vectorstudio)$/i, '')}</strong><small>{bytes === null ? 'não encontrado' : bytes !== undefined ? size(bytes) : ' '}</small>
-        </button>; })}
+        </button><button type="button" className="welcome-tile-remove" aria-label={`Remover ${r.name} da lista de recentes`} title="Tirar da lista (o arquivo não é apagado)" onClick={() => { forgetRecent(r.path); setThumbs(n => n + 1); }}><X size={12} /></button></span>; })}
         {!recents.length && <p className="muted welcome-note">{desktop ? 'Os arquivos que você abrir ou salvar aparecem aqui.' : 'Arquivos recentes aparecem no GFX Studio instalado.'}</p>}
       </div>
       <div className="welcome-actions">
