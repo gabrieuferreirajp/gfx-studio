@@ -44,3 +44,5 @@ node tests/electron-smoke.mjs "C:\caminho\arquivo.cdr"   # inclui o teste de CDR
 npm.cmd run desktop     # testa o app sem instalar
 npm.cmd run dist        # gera release\GFX-Studio-Setup-<versão>.exe (apagar os instaladores antigos)
 ```
+
+- **Caixa do texto artístico = contorno das letras** (`src/text/textInk.ts`, usada por `localBox` em `objectTransforms.ts`): seleção, alinhamento, tamanho/posição e encaixe usam a caixa justa (topo das maiúsculas até a base, com g/p/y descendo), medida pelo canvas do navegador; nos testes vale uma aproximação fixa. Texto de parágrafo (quadro) e texto em caminho mantêm a própria caixa.

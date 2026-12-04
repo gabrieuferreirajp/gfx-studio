@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createObject, type VectorObject } from '../src/document/model.ts';
+import { objectCorners } from '../src/geometry/objectTransforms.ts';
 import { alignWith, pageEntry, snapEntries, snapEntry, snapLabels, snapToEntries } from '../src/geometry/pointSnap.ts';
 
 const rect = (id: string, x: number, y: number, w: number, h: number): VectorObject => ({ ...createObject('rectangle', x, y, '#ff0000'), id, width: w, height: h });
@@ -55,7 +56,9 @@ test('encaixe: texto encaixa pela caixa e o resultado fica guardado por objeto',
   const t = { ...createObject('text', 50, 50, '#000000'), id: 't', width: 100, height: 40 } as VectorObject;
   const first = snapEntry(t), again = snapEntry(t);
   assert.ok(first && first === again, 'mesmo objeto, mesmo resultado');
-  assert.equal(snapToEntries({ x: 152, y: 91 }, snapEntries([t], page), 8)?.kind, 'node');
+  const corner = objectCorners(t)[2];
+  const hit = snapToEntries({ x: corner.x + 2, y: corner.y + 1 }, snapEntries([t], page), 8);
+  assert.deepEqual(hit && { x: hit.x, y: hit.y, kind: hit.kind }, { x: corner.x, y: corner.y, kind: 'node' }, 'o texto encaixa pela caixa justa das letras');
   assert.notEqual(snapEntry({ ...t }), first, 'objeto novo, cálculo novo');
 });
 

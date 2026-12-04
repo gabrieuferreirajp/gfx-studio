@@ -1,5 +1,6 @@
 import type { PathCommand, VectorObject } from '../document/model.ts';
 import { worldCommands } from './worldGeometry.ts';
+import { objectCorners } from './objectTransforms.ts';
 import { flatten } from '../io/exporters.ts';
 
 /**
@@ -22,7 +23,7 @@ export function snapEntry(o: VectorObject): SnapEntry | null {
   if (hit !== undefined) return hit;
   let entry: SnapEntry | null = null;
   try {
-    const commands: PathCommand[] = worldCommands(o.type === 'text' ? { ...o, type: 'rectangle' } : o);
+    const commands: PathCommand[] = o.type === 'text' ? [...objectCorners(o).map((p, i): PathCommand => ({ type: i ? 'L' : 'M', x: p.x, y: p.y })), { type: 'Z' }] : worldCommands(o);
     const points: Snap[] = [], seen = new Set<string>();
     const add = (x: number, y: number, kind: SnapKind) => { const key = `${kind}:${x.toFixed(3)}:${y.toFixed(3)}`; if (!seen.has(key)) { seen.add(key); points.push({ x, y, kind }); } };
     let cx = 0, cy = 0, sx = 0, sy = 0, curves = 0;

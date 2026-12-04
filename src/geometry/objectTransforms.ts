@@ -1,5 +1,6 @@
 import type { VectorObject } from '../document/model.ts';
 import { remapLinks } from './links.ts';
+import { inkBox, usesInkBox } from '../text/textInk.ts';
 import type { Point } from './pathGeometry.ts';
 import type { EditablePath } from './nodeGeometry.ts';
 
@@ -44,6 +45,8 @@ export function objectCorners(o: VectorObject): Point[] {
 }
 /** Caixa local do objeto; bitmap recortado: só a parte visível (como no CorelDRAW). */
 export function localBox(o: VectorObject){
+  // Texto artístico: a caixa é a das letras (não a linha inteira), para a seleção e o alinhamento ficarem justos.
+  if(usesInkBox(o)){const ink=inkBox(o);if(ink)return ink;}
   if(o.type!=='image'||!o.crop)return {x:o.x,y:o.y,width:o.width,height:o.height};
   const us:number[]=[],vs:number[]=[];
   for(const c of o.crop){if(c.type==='Z')continue;us.push(c.x);vs.push(c.y);if(c.type==='C'){us.push(c.x1,c.x2);vs.push(c.y1,c.y2);}}
