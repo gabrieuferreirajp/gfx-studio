@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronsUp, ChevronUp, ChevronDown, ChevronsDown, Layers2, MousePointer2, SquareDot, Eye, EyeOff, Trash2, Lock, LockOpen, FolderPlus, CopyPlus } from 'lucide-react';
 import { useEditor } from '../state/EditorContext';
 import { finishEditing } from '../state/useProjectFiles';
@@ -19,13 +19,21 @@ function thumbnail(o: VectorObject, objects: VectorObject[]): string {
   const cached = thumbs.get(o); if (cached) return cached;
   let url = '';
   try {
-    const ids = clipContents(objects, [o.id]), scene = exportScene({ version: 1, id: 'thumb', name: '', artboard: { width: 1, height: 1 }, objects: objects.filter(x => ids.includes(x.id)).map(x => x.hidden ? { ...x, hidden: undefined } : x) }, 'selection', [o.id]);
+    const ids = new Set(clipContents(objects, [o.id])), scene = exportScene({ version: 1, id: 'thumb', name: '', artboard: { width: 1, height: 1 }, objects: objects.filter(x => ids.has(x.id)).map(x => x.hidden ? { ...x, hidden: undefined } : x) }, 'selection', [o.id]);
     // Contornos com 1,5 px na miniatura (senão somem ao reduzir a forma para 34 px).
     const svg = toSvg(scene, browserMeasure).replace(/(<svg[^>]*>)/, '$1<style>*{vector-effect:non-scaling-stroke}[stroke]:not([stroke="none"]){stroke-width:1.5px}</style>');
     url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   } catch { /* objeto sem área: fica sem miniatura */ }
   thumbs.set(o, url);
   return url;
+}
+/** Lista virtual: com muitas camadas, só as linhas visíveis (e uma folga) vão para a página. */
+const ROW = 40, OVERSCAN = 12, VIRTUAL_FROM = 200;
+/** Parte visível da lista (em px a partir do topo dela): recortada pela janela e pelos painéis com rolagem. */
+function visibleSpan(el: HTMLElement): { from: number; to: number } {
+  const r = el.getBoundingClientRect(); let top = 0, bottom = window.innerHeight;
+  for (let p = el.parentElement; p; p = p.parentElement) { const overflow = getComputedStyle(p).overflowY; if (overflow === 'auto' || overflow === 'scroll' || overflow === 'hidden') { const pr = p.getBoundingClientRect(); top = Math.max(top, pr.top); bottom = Math.min(bottom, pr.bottom); } }
+  return { from: top - r.top, to: bottom - r.top };
 }
 /** Nome mostrado: textos mostram o conteúdo até serem renomeados (como no Photoshop). */
 const layerName = (o: VectorObject) => o.type === 'text' && (!o.name || o.name === 'Texto') ? (o.text || 'Texto vazio') : o.name;
@@ -41,7 +49,30 @@ export function ObjectsPanel() {
   const chosen = new Set(selectedIds), selected = document.objects.filter(o => chosen.has(o.id));
   const anchor = useRef<string | null>(null), [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null), dragging = useRef<string[]>([]);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const rows = [...document.objects].reverse();
+  const rows = [...document.objects].reverse(), frames = new Set(document.objects.map(o => o.clipParent));
+  const list = useRef<HTMLDivElement>(null), [range, setRange] = useState({ start: 0, end: 60 }), [, redraw] = useState(0);
+  const virtual = rows.length > VIRTUAL_FROM, start = virtual ? Math.min(range.start, rows.length) : 0, end = virtual ? Math.min(range.end, rows.length) : rows.length;
+  useEffect(() => {
+    if (!virtual) return;
+    let frame = 0;
+    const measure = () => { frame = 0; const el = list.current; if (!el) return; const { from, to } = visibleSpan(el);
+      const first = Math.max(0, Math.floor(from / ROW) - OVERSCAN), last = to <= from ? first : Math.ceil(to / ROW) + OVERSCAN;
+      setRange(r => r.start === first && r.end === last ? r : { start: first, end: last }); };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    measure();
+    window.addEventListener('scroll', schedule, true); window.addEventListener('resize', schedule);
+    const observer = new ResizeObserver(schedule); if (list.current) observer.observe(list.current.parentElement ?? list.current);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', schedule, true); window.removeEventListener('resize', schedule); observer.disconnect(); };
+  }, [virtual, rows.length]);
+  // Miniaturas: as que faltam são geradas aos poucos (até ~10 ms por vez), as demais em tempo ocioso.
+  const pendingThumbs: VectorObject[] = [], thumbStart = performance.now(), objects = document.objects;
+  const thumbOf = (o: VectorObject) => { if (o.type === 'image' && o.src) return o.src; const cached = thumbs.get(o); if (cached !== undefined) return cached; if (performance.now() - thumbStart < 10) return thumbnail(o, objects); pendingThumbs.push(o); return ''; };
+  useEffect(() => {
+    if (!pendingThumbs.length) return;
+    const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 50)), cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const id = idle(() => { const t = performance.now(); for (const o of pendingThumbs) { if (performance.now() - t > 10) break; thumbnail(o, objects); } redraw(n => n + 1); });
+    return () => cancel(id);
+  });
   const change = (objects: VectorObject[], message?: string) => { finishEditing(); commitEdit(); dispatch({ type: 'set-objects', objects }); commitEdit(); if (message) setMessage(message); };
   function click(o: VectorObject, event: React.MouseEvent) {
     finishEditing();
@@ -98,10 +129,10 @@ export function ObjectsPanel() {
       <span className="count" title="Camadas na página">{document.objects.length}</span>
     </div>
     <section className="layers-section">
-      <div className="layer-list" onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }}>{document.objects.length === 0 ? <div className="empty-layers"><MousePointer2 size={24} strokeWidth={1.3} /><p>Seu espaço para criar</p><span>Escolha uma ferramenta e desenhe na prancheta.</span></div> : rows.map((o, i) => {
-        const marker = drop?.id === o.id ? (drop.after ? 'drop-above' : 'drop-below') : '', name = layerName(o), thumb = i < 400 ? thumbnail(o, document.objects) : '';
-        const prefix = (o.clipParent ? '↳ ' : '') + (document.objects.some(c => c.clipParent === o.id) ? '◫ ' : '') + (o.groupPath?.length ? '▣ ' : '');
-        return <div key={o.id} className={`layer object-row ${selectedIds.includes(o.id) ? 'selected' : ''} ${o.hidden ? 'is-hidden' : ''} ${o.clipParent ? 'is-clipped' : ''} ${marker}`}
+      <div ref={list} className="layer-list" onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }}>{document.objects.length === 0 ? <div className="empty-layers"><MousePointer2 size={24} strokeWidth={1.3} /><p>Seu espaço para criar</p><span>Escolha uma ferramenta e desenhe na prancheta.</span></div> : <>{start > 0 && <div aria-hidden="true" style={{ height: start * ROW }} />}{rows.slice(start, end).map(o => {
+        const marker = drop?.id === o.id ? (drop.after ? 'drop-above' : 'drop-below') : '', name = layerName(o), thumb = thumbOf(o);
+        const prefix = (o.clipParent ? '↳ ' : '') + (frames.has(o.id) ? '◫ ' : '') + (o.groupPath?.length ? '▣ ' : '');
+        return <div key={o.id} className={`layer object-row ${chosen.has(o.id) ? 'selected' : ''} ${o.hidden ? 'is-hidden' : ''} ${o.clipParent ? 'is-clipped' : ''} ${marker}`}
           draggable={renaming !== o.id} onDragStart={e => { dragging.current = selectedIds.includes(o.id) ? selectedIds : [o.id]; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', name); }}
           onDragOver={e => { if (!dragging.current.length) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setDrop({ id: o.id, after: e.clientY < r.top + r.height / 2 }); }}
           onDrop={e => { e.preventDefault(); dropOn(o); }} onDragEnd={() => { setDrop(null); dragging.current = []; }}>
@@ -117,7 +148,7 @@ export function ObjectsPanel() {
           </span>}
           {o.locked && <button className="layer-lock" title="Camada bloqueada · clique para desbloquear" aria-label={`Desbloquear ${name}`} onClick={() => change(document.objects.map(x => x.id === o.id ? (({ locked: _l, ...rest }) => rest)(x) : x), 'Camada desbloqueada.')}><Lock size={12} /></button>}
         </div>;
-      })}</div>
+      })}{end < rows.length && <div aria-hidden="true" style={{ height: (rows.length - end) * ROW }} />}</>}</div>
     </section>
     <footer className="layers-footer">
       <button type="button" aria-label="Agrupar camadas (Ctrl+G)" title="Agrupar camadas (Ctrl+G)" disabled={selected.length < 2} onClick={() => { finishEditing(); objectCommand('group'); }}><FolderPlus size={15} /></button>
