@@ -69,6 +69,24 @@ async function cdrToPdf(bytes) {
   } catch { return null; }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
+/**
+ * Abrir pelo formato do TraceDraw (.tdraw): o tracedraw-cli converte CDR/PDF/AI/EPS num JSON compactado (gzip) que guarda
+ * texto editável, camadas, páginas de tamanhos diferentes, degradês e transparências. O gzip segue como está (o editor
+ * descompacta); junto vão as mensagens do conversor. Devolve null se o conversor não existe ou falha (vale o caminho antigo).
+ */
+async function toTdraw(bytes, ext) {
+  const tool = findTraceDraw();
+  if (!tool || !EXTERNAL.includes(ext)) return null;
+  const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'vectorstudio-tdraw-')), input = path.join(dir, 'entrada' + ext), output = path.join(dir, 'saida.tdraw');
+  try {
+    fs.writeFileSync(input, bytes);
+    const made = await new Promise(resolve => execFile(tool, ['convert', input, output], { windowsHide: true, timeout: 180000, maxBuffer: 32 * 1024 * 1024, cwd: dir }, (error, stdout, stderr) => resolve({ error, log: String(stdout ?? '') + '\n' + String(stderr ?? '') })));
+    if (made.error || !fs.existsSync(output) || fs.statSync(output).size === 0) return null;
+    return { bytes: new Uint8Array(fs.readFileSync(output)), log: made.log.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 200) };
+  } catch { return null; }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+ipcMain.handle('vs:to-tdraw', async (_event, request) => { const r = await toTdraw(Buffer.from(request?.bytes ?? []), String(request?.ext ?? '').toLowerCase()); return r ? { ok: true, ...r } : { ok: false, error: 'O conversor do TraceDraw não conseguiu ler o arquivo.' }; });
 ipcMain.handle('vs:cdr-to-pdf', async (_event, request) => { const r = await cdrToPdf(Buffer.from(request?.bytes ?? [])); return r ? { ok: true, ...r } : { ok: false, error: 'O conversor de CDR não conseguiu ler o arquivo.' }; });
 /** Salvar como CDR: o SVG do desenho vira .cdr na versão pedida (7 a 27); o `check` do conversor relê o arquivo. */
 ipcMain.handle('vs:export-cdr', async (_event, request) => {

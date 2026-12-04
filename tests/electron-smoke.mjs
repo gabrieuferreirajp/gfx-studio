@@ -62,6 +62,8 @@ if (cdrFile && existsSync(cdrFile)) {
   const r = await run(`(async () => { const bin = atob('${b64}'); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0)); const r = await window.vectorStudioDesktop.cdrToPdf(bytes); if (!r.ok) return { ok: false, error: r.error }; const p2 = await window.vectorStudioDesktop.convertExternal(r.bytes, 'a.pdf', 2); return { ok: true, pages: r.pages, svg: p2.ok ? p2.svg.length : 0, texto: p2.ok ? /nos\\s*termos|<text/.test(p2.svg) : false }; })()`);
   check('CDR vira PDF com todas as páginas', r?.ok && r.pages > 1, JSON.stringify(r));
   check('página 2 do CDR converte em SVG com texto', r?.svg > 1000 && r?.texto);
+  const t = await run(`(async () => { const bin = atob('${b64}'); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0)); const r = await window.vectorStudioDesktop.toTdraw(bytes, '.cdr'); if (!r.ok) return { ok: false, error: r.error }; const text = await new Response(new Blob([r.bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); const j = JSON.parse(text); return { ok: true, pages: j.pages.length, log: r.log.length }; })()`);
+  check('CDR vira .tdraw (gzip) e o JSON abre no navegador', t?.ok && t.pages >= 1, JSON.stringify(t));
 } else console.log('• teste de CDR pulado (passe o caminho de um .cdr como argumento)');
 
 // Fluxo completo de arquivo: criar desenho → salvar → alterar e salvar de novo (cópia de segurança) → reabrir → exportar.

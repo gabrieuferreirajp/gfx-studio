@@ -8,6 +8,7 @@ import { applyCdrFills, readCdrData, type CdrTextStyle } from './cdrText';
 import { decodeDxf, dxfToSvg } from './dxfImport';
 import { askPdfPages } from '../workspace/PdfPagesDialog';
 import { applyMatrix, translate } from '../geometry/objectTransforms';
+import { importTdraw, translateCliWarnings } from './tdrawImport';
 
 const SUPPORTED = /^data:image\/(png|jpeg|gif|webp);base64,/;
 function load(src: string) { return new Promise<HTMLImageElement>((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(new Error('Imagem incorporada ilegível.')); image.src = src; }); }
@@ -76,6 +77,50 @@ export function multiPageDocument(documents: VectorDocument[], name: string, pag
   const pages = documents.map((d, i) => ({ id: crypto.randomUUID(), name: `Página ${pageNumbers[i] ?? i + 1}`, objects: i === 0 ? [] : d.objects }));
   return parseProject(serializeProject({ ...first, name, objects: first.objects, pages, page: 0 }));
 }
+const gunzipText = (bytes: Uint8Array) => new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+const base64Bytes = (data: string) => Uint8Array.from(atob(data.replace(/\s+/g, '')), c => c.charCodeAt(0));
+/**
+ * Abre CDR/PDF/AI/EPS pelo formato do TraceDraw (.tdraw): textos editáveis com a fonte certa, todas as páginas (cada uma
+ * no seu tamanho), camadas com nome, degradês, transparências e imagens fora da página. `undefined` = não foi possível
+ * (vale o caminho antigo pelo PDF/Inkscape); `null` = o usuário cancelou a escolha de páginas.
+ */
+export async function openViaTdraw(bytes: ArrayBuffer | Uint8Array, name: string, ext: string, action: 'abrir' | 'importar'): Promise<{ document: VectorDocument; warnings: string[] } | null | undefined> {
+  if (!desktop?.toTdraw) return undefined;
+  let data: unknown, log: string[];
+  try {
+    const made = await desktop.toTdraw(bytes, ext);
+    if (!made.ok) return undefined;
+    data = JSON.parse(await gunzipText(made.bytes)); log = made.log;
+  } catch { return undefined; }
+  let installed: Set<string> | undefined;
+  try { installed = new Set(await desktop.fontFamilies()); } catch { installed = undefined; }
+  let parsed;
+  try {
+    // Sem páginas: só conta as páginas e lê as fontes embutidas (carregadas antes de medir os textos).
+    const head = importTdraw(data, { pages: [] });
+    for (const f of head.fonts) { try { window.document.fonts.add(await new FontFace(f.family, base64Bytes(f.data)).load()); } catch { /* fonte ilegível: vale a substituta */ } }
+    const pages = head.pageCount > 1 ? await askPdfPages(name, head.pageCount, action) : [1];
+    if (!pages) return null;
+    parsed = importTdraw(data, { measure: browserMeasure, installedFonts: installed, pages });
+  } catch { return undefined; }
+  if (!parsed.pages.length) return undefined;
+  const warnings = [...translateCliWarnings(log), ...parsed.warnings];
+  const loaded = parsed.fonts.map(f => f.family).filter(f => installed && !installed.has(f));
+  if (loaded.length) warnings.push(`Fontes que vêm dentro do arquivo e não estão instaladas: ${[...new Set(loaded)].slice(0, 6).join(', ')}. Instale-as no Windows para reabrir este projeto com a mesma aparência.`);
+  const total = parsed.pages.reduce((n, p) => n + p.objects.filter(o => o.type === 'image').length, 0), budget = Math.floor(MAX_FILE_BYTES * 0.85 / Math.max(1, total));
+  const pages = [];
+  for (const p of parsed.pages) pages.push({ ...p, objects: await Promise.all(p.objects.map(async o => o.type === 'image' && o.src ? { ...o, src: await normalizeImage(o.src, budget) } : o)) });
+  const first = pages[0], size = { width: first.width, height: first.height };
+  if (action === 'importar') {
+    // Importar: as páginas escolhidas ficam lado a lado na página atual, sem as camadas do arquivo.
+    let x = 0; const objects: VectorObject[] = [];
+    for (const p of pages) { const flat = p.objects.map(({ layer: _layer, ...rest }) => rest as VectorObject); objects.push(...(x ? applyMatrix(flat, flat.map(o => o.id), translate(x, 0)) : flat)); x += p.width + 40; }
+    return { document: parseProject(serializeProject({ ...createDocument(), name, unit: 'mm', artboard: size, objects })), warnings };
+  }
+  const base = { ...createDocument(), name, unit: 'mm' as const, artboard: size, objects: first.objects, ...(parsed.layers.length ? { layers: parsed.layers, activeLayer: parsed.layers[0].id } : {}) };
+  const withPages = pages.length > 1 ? { ...base, pages: pages.map((p, i) => ({ id: crypto.randomUUID(), name: p.name, objects: i === 0 ? [] : p.objects, width: p.width, height: p.height })), page: 0 } : base;
+  return { document: parseProject(serializeProject(withPages)), warnings };
+}
 /** Lê o arquivo externo e devolve o documento; CDR/PDF/AI/EPS exigem o aplicativo instalado com Inkscape. */
 export async function openExternal(file: File, action: 'abrir' | 'importar' = 'abrir'): Promise<{ document: VectorDocument; warnings: string[] } | null> {
   const kind = externalKind(file.name), name = file.name.replace(/\.[^.]+$/, '');
@@ -85,6 +130,8 @@ export async function openExternal(file: File, action: 'abrir' | 'importar' = 'a
   if (!desktop) throw new Error(`Para abrir ${kind.toUpperCase()}, use o GFX Studio instalado (o navegador não acessa o conversor).`);
   if (file.size > 300 * 1024 * 1024) throw new Error('Arquivo grande demais (limite de 300 MB).');
   const bytes = await file.arrayBuffer();
+  // Primeiro o leitor do formato do TraceDraw; se ele não existir ou falhar, vale o caminho antigo (PDF/Inkscape).
+  if (kind !== 'dwg') { const via = await openViaTdraw(bytes, name, '.' + kind, action).catch(() => undefined); if (via !== undefined) return via; }
   // CDR: o conversor do tracedraw gera um PDF com todas as páginas; sem ele, o Inkscape lê só a primeira página.
   let pdfBytes: ArrayBuffer | Uint8Array = bytes, pdfPages: number | undefined;
   if (kind === 'cdr' && desktop.cdrToPdf) { const made = await desktop.cdrToPdf(bytes).catch(() => null); if (made?.ok) { pdfBytes = made.bytes; pdfPages = made.pages; } }

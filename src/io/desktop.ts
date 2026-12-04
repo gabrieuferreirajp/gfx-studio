@@ -11,6 +11,8 @@ export interface DesktopBridge {
   pdfPageCount?: (bytes: ArrayBuffer | Uint8Array) => Promise<{ ok: true; pages: number } | { ok: false; error: string }>;
   /** CDR → PDF com todas as páginas (tracedraw-cli); `ok: false` quando o conversor não está disponível. */
   cdrToPdf?: (bytes: ArrayBuffer | Uint8Array) => Promise<{ ok: true; bytes: Uint8Array; pages: number } | { ok: false; error: string }>;
+  /** CDR/PDF/AI/EPS → formato .tdraw (gzip) com todas as páginas, camadas e textos; `ok: false` quando o conversor não está disponível. */
+  toTdraw?: (bytes: ArrayBuffer | Uint8Array, ext: string) => Promise<{ ok: true; bytes: Uint8Array; log: string[] } | { ok: false; error: string }>;
   convertExternal: (bytes: ArrayBuffer | Uint8Array, name: string, page?: number) => Promise<{ ok: true; svg: string; dxf?: Uint8Array } | { ok: false; error: string }>;
   toggleFullscreen: () => void;
   setFullscreen?: (on: boolean) => void;
