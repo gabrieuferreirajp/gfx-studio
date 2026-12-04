@@ -15,7 +15,7 @@ const cdrFile = process.argv[2];
 const port = 9400 + Math.floor(Math.random() * 400);
 const profile = mkdtempSync(join(tmpdir(), 'gfx-smoke-'));
 const electron = join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'electron.cmd' : 'electron');
-const child = spawn(electron, ['.', `--remote-debugging-port=${port}`], { cwd: root, env: { ...process.env, VECTORSTUDIO_PROFILE: profile }, stdio: 'ignore', shell: process.platform === 'win32' });
+const child = spawn(process.platform === 'win32' ? `"${electron}"` : electron, ['.', `--remote-debugging-port=${port}`], { cwd: root, env: { ...process.env, VECTORSTUDIO_PROFILE: profile }, stdio: 'ignore', shell: process.platform === 'win32' });
 
 const results = [];
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? '✔' : '✘'} ${name}${detail ? ` — ${detail}` : ''}`); };
