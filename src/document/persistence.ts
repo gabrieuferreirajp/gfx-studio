@@ -311,10 +311,10 @@ export function parseProject(source: string): VectorDocument {
     if (!Array.isArray(data.pages) || data.pages.length < 1 || data.pages.length > 999) throw new Error('Lista de páginas inválida.');
     page = data.page === undefined ? 0 : number(data.page, 0, data.pages.length - 1);
     if (!Number.isInteger(page)) throw new Error('Página ativa inválida.');
-    pages = data.pages.map((value, i) => { const p = record(value); const list = parseObjects(p.objects, ids); if (i === page && list.length) throw new Error('Página ativa inválida.'); const page: DocumentPage = { id: string(p.id, 128), name: string(p.name, 256), objects: list };
+    pages = data.pages.map((value, i) => { const p = record(value); const list = parseObjects(p.objects, ids); if (i === page && list.length) throw new Error('Página ativa inválida.'); const entry: DocumentPage = { id: string(p.id, 128), name: string(p.name, 256), objects: list };
       // Tamanho próprio da página (opcional, largura e altura juntas).
-      if (p.width !== undefined || p.height !== undefined) { page.width = number(p.width, 1, MAX_PAGE); page.height = number(p.height, 1, MAX_PAGE); }
-      return page; });
+      if (p.width !== undefined || p.height !== undefined) { entry.width = number(p.width, 1, MAX_PAGE); entry.height = number(p.height, 1, MAX_PAGE); }
+      return entry; });
     if (new Set(pages.map(p => p.id)).size !== pages.length) throw new Error('O projeto contém páginas duplicadas.');
   }
   let palette: string[] | undefined;

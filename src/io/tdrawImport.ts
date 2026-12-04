@@ -347,7 +347,7 @@ export function importTdraw(source: string | unknown, options: TdrawOptions = {}
   const check = (o: VectorObject) => inRange(o.x, o.y, o.width, o.height, o.x + o.width, o.y + o.height) ? o : (count('badGeometry'), null);
   function textObjects(s: J, k: J, W: Matrix): VectorObject[] {
     const shapeColor = (str(obj(s.fill).fill) === 'solid' ? tdrawColor(s.fill) : null) ?? { hex: str(obj(s.fill).fill) === 'none' ? 'none' : '#000000' };
-    const runs = list(k.spans).map(obj).map(sp => ({ text: str(sp.text).replace(/\r\n?/g, '\n').replace(/ | /g, '\n'), look: lookOf(sp, shapeColor) })).filter(r => r.text);
+    const runs = list(k.spans).map(obj).map(sp => ({ text: str(sp.text).replace(/\r\n?/g, '\n').replace(/\u2028|\u2029/g, '\n'), look: lookOf(sp, shapeColor) })).filter(r => r.text);
     if (!runs.some(r => r.text.trim())) { count('emptyText'); return []; }
     const para = obj(k.para), unit = str(para.leading_unit), pct = num(para.leading_pct, 100);
     const lineSpacing = clamp(round(/point|size/i.test(unit) && !/char/i.test(unit) ? pct / 100 : 1.2 * pct / 100, 10000), 0.1, 10);
