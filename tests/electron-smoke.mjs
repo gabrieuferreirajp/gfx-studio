@@ -48,6 +48,17 @@ await sleep(1500);
 check('tela principal carregou', await run(`!!document.querySelector('nav[aria-label="Menu principal"]')`));
 check('janela Linha de corte abre (sem seleção: aviso e botão Criar desligado)', await run(`(async () => { window.dispatchEvent(new CustomEvent('vectorstudio:cut-line')); await new Promise(r => setTimeout(r, 500)); const d = [...document.querySelectorAll('dialog')].find(x => x.getAttribute('aria-label') === 'Linha de corte (CutContour)'); const ok = !!d && d.open && /Selecione/.test(d.textContent) && d.querySelector('button.primary')?.disabled === true; [...(d?.querySelectorAll('button') ?? [])].find(b => b.textContent === 'Cancelar')?.click(); return ok; })()`));
 check('ponte com o Windows disponível', await run(`typeof window.vectorStudioDesktop?.convertExternal === 'function' && typeof window.vectorStudioDesktop?.cdrToPdf === 'function'`));
+{
+  // Abrir pelo caminho (Abrir, recentes, arrastar): CDR e formatos novos vão para o leitor do TraceDraw (kind "foreign").
+  const { execFileSync } = await import('node:child_process'), { writeFileSync } = await import('node:fs');
+  const tool = join(root, 'vendor', 'tracedraw', 'tracedraw-cli.exe'), svg = join(profile, 'amostra.svg'), plt = join(profile, 'amostra.plt');
+  if (existsSync(tool)) {
+    writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 50"><rect x="5" y="5" width="40" height="20" fill="#f00"/></svg>');
+    execFileSync(tool, ['convert', svg, plt], { stdio: 'ignore' });
+    const r = await run(`window.vectorStudioDesktop.openPath(${JSON.stringify(plt)}).then(r => ({ ok: r.ok, kind: r.file?.kind, bytes: r.file?.bytes?.length ?? 0 }))`);
+    check('abrir PLT pelo caminho entrega os dados ao leitor do TraceDraw', r?.ok === true && r.kind === 'foreign' && r.bytes > 10, JSON.stringify(r));
+  }
+}
 check('política de conteúdo ativa (script inserido na página é bloqueado)', await run(`(async () => { const s = document.createElement('script'); s.textContent = 'window.__csp_teste = 1'; document.head.appendChild(s); await new Promise(r => setTimeout(r, 200)); return window.__csp_teste === undefined; })()`));
 check('lista de fontes do Windows', (await run(`window.vectorStudioDesktop.fontFamilies().then(f => f.length)`)) > 5);
 check('backup automático grava, lista e apaga', await run(`(async () => { const d = window.vectorStudioDesktop.backup; await d.write('teste_fumaca', { name: 'Teste', saved: Date.now() }, '{}'); const lista = await d.list(); const achou = lista.some(b => b.key === 'teste_fumaca'); await d.remove('teste_fumaca'); return achou; })()`));

@@ -113,7 +113,7 @@ function Editor() {
       }
       rejected.push(file.name);
     }
-    if(rejected.length)latest.current.setMessage(`Formato não suportado: ${rejected.join(', ')}. Arraste projetos .gfxs, CDR, PDF, AI, EPS, SVG, DXF, DWG ou imagens.`);
+    if(rejected.length)latest.current.setMessage(`Formato não suportado: ${rejected.join(', ')}. Arraste projetos .gfxs, CDR, PDF, AI, EPS, SVG, DXF, DWG, PLT, EMF, WMF, PSD, CMX, DOCX, RTF, TXT ou imagens.`);
   }
   const dropRef=useRef(openDropped);dropRef.current=openDropped;
   useEffect(()=>{
@@ -323,8 +323,8 @@ function Editor() {
   useEffect(()=>{window.document.title=noDocument?'GFX Studio':`GFX Studio - ${files.file?.name ?? document.name}${dirty?'*':''}`;},[files.file?.name,document.name,dirty,noDocument]);
   const statusHint = tool === 'select' ? (selectedIds.length ? 'Alinhar: L R T B C E · P: centralizar na página' : 'Clique para selecionar · Arraste para mover') : tool === 'text' ? 'Clique e digite · Clique numa curva para escrever nela · Clique em um texto para editá-lo · Esc conclui' : 'Clique e arraste para desenhar';
   return <div className={`app desktop-app ${dark ? 'dark' : ''} ${layout.compact?'compact':''} icons-${layout.iconSize} ${layout.locked?'workspace-locked':''}`}>
-        <input ref={files.input} type="file" accept=".gfxs,.vectorstudio,.cdr,.pdf,.ai,.eps,.svg,.dxf,.dwg" hidden onChange={files.onFile} aria-label="Abrir projeto ou arquivo do CorelDRAW, PDF, AI, EPS, SVG, DXF ou DWG" />
-        <input ref={importInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,.svg,.cdr,.pdf,.ai,.eps,.dxf,.dwg" hidden onChange={onImport} aria-label="Importar imagem, CDR, PDF, AI, EPS, SVG, DXF ou DWG" />
+        <input ref={files.input} type="file" accept=".gfxs,.vectorstudio,.cdr,.pdf,.ai,.eps,.svg,.dxf,.dwg,.plt,.emf,.wmf,.psd,.cmx,.ps,.prn,.docx,.rtf,.txt" hidden onChange={files.onFile} aria-label="Abrir projeto ou arquivo do CorelDRAW, PDF, AI, EPS, SVG, DXF ou DWG" />
+        <input ref={importInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,.svg,.cdr,.pdf,.ai,.eps,.dxf,.dwg,.plt,.emf,.wmf,.psd,.cmx,.ps,.prn,.docx,.rtf,.txt" hidden onChange={onImport} aria-label="Importar imagem, CDR, PDF, AI, EPS, SVG, DXF ou DWG" />
     <MenuBar print={print} open={files.open} save={files.save} saveAs={files.saveAs} newDocument={newDocument} importImage={()=>importInput.current?.click()} exportFile={()=>setExporting(true)} paste={()=>void pasteFromMenu()} copy={cut=>void copyFromMenu(cut)} canTrace={!!selectedImage}/>
     {files.saved > 0 && <SavedToast key={files.saved} />}
     {files.message && <div className={`file-message ${files.error ? 'file-error' : ''}`} role={files.error ? 'alert' : 'status'}>{files.message}<button aria-label="Fechar aviso" onClick={files.dismiss}><X size={14} /></button></div>}
@@ -352,7 +352,7 @@ function Editor() {
     {documentDialog&&<DocumentDialog close={()=>setDocumentDialog(false)}/>}
     {exporting&&<ExportDialog close={()=>setExporting(false)}/>}
     <CloseGuard save={files.saveAndConfirm}/>
-    {dropping&&<div className="drop-overlay" aria-hidden="true"><div><strong>Solte para abrir no GFX Studio</strong><span>Projetos, CDR, PDF (todas as páginas), AI, EPS, SVG, DXF e DWG abrem numa aba nova · imagens entram no desenho aberto</span></div></div>}
+    {dropping&&<div className="drop-overlay" aria-hidden="true"><div><strong>Solte para abrir no GFX Studio</strong><span>Projetos, CDR, PDF (todas as páginas), AI, EPS, SVG, DXF, DWG, PLT, EMF, WMF, PSD, CMX, DOCX, RTF e TXT abrem numa aba nova · imagens entram no desenho aberto</span></div></div>}
     <RecoveryDialog/>
     {preview&&<FullScreenPreview close={closePreview}/>}
     {paintDialog==='fill'&&<FillDialog close={()=>setPaintDialog(null)}/>}

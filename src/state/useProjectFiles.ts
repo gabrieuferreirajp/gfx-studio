@@ -167,6 +167,12 @@ export function useProjectFiles() {
   async function openResult(opened: Opened) {
     {
       if (opened.kind === 'project') { load(parseProject(opened.content), { path: opened.path, name: opened.name }, `Projeto ${opened.name} aberto.`); return; }
+      if (opened.kind === 'foreign') {
+        // Leitor do TraceDraw primeiro; o caminho antigo (PDF e Inkscape) fica de reserva dentro de openExternal.
+        const result = await openExternal(new File([opened.bytes as BlobPart], opened.name), 'abrir');
+        if (!result) { setMessage('Abertura cancelada.'); return; }
+        load(result.document, null, `${opened.name} aberto: ${result.document.objects.length} objetos editáveis.${result.warnings.length ? ' ' + result.warnings.join(' ') : ''} Salvar cria um projeto .gfxs.`); return;
+      }
       if (opened.kind === 'pdf') {
         const name = opened.name.replace(/\.[^.]+$/, ''), r = await pdfDocuments(opened.bytes, name, 'abrir', opened.pages);
         if (!r) { setMessage('Abertura cancelada.'); return; }
@@ -217,7 +223,7 @@ export function useProjectFiles() {
         load(document, null, `${chosen.name} aberto: ${document.objects.length} objetos editáveis.${warnings.length ? ' ' + warnings.join(' ') : ''} Use Salvar para gravar como .gfxs.`);
         return;
       }
-      if (!/\.(?:gfxs|vectorstudio)$/i.test(chosen.name)) throw new Error('Formato não suportado. Abra .gfxs, .cdr, .pdf, .ai, .eps, .svg, .dxf ou .dwg.');
+      if (!/\.(?:gfxs|vectorstudio)$/i.test(chosen.name)) throw new Error('Formato não suportado. Abra .gfxs, .cdr, .pdf, .ai, .eps, .svg, .dxf, .dwg, .plt, .emf, .wmf, .psd, .cmx, .ps, .prn, .docx, .rtf ou .txt.');
       if (chosen.size > MAX_FILE_BYTES) throw new Error('O arquivo excede o limite de 10 MB.');
       load(parseProject(await chosen.text()), null, 'Projeto aberto. Todos os objetos estão disponíveis para edição.');
     } catch (cause) { report(cause, 'Não foi possível abrir o projeto.'); }

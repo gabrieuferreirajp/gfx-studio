@@ -11,6 +11,8 @@ function findInkscape() {
   return null;
 }
 const EXTERNAL = ['.cdr', '.pdf', '.ai', '.eps'];
+/** O que o tracedraw-cli converte em .tdraw (inclui os formatos que o Inkscape não lê). */
+const TDRAW_INPUTS = [...EXTERNAL, '.plt', '.emf', '.wmf', '.psd', '.cmx', '.ps', '.prn', '.docx', '.rtf', '.txt'];
 /** LibreDWG (GPL-3.0+, programa separado): dwg2dxf.exe embutido em resources/libredwg ou em vendor/libredwg no desenvolvimento. */
 function findDwg2Dxf() {
   const roots = [process.resourcesPath && path.join(process.resourcesPath, 'libredwg'), path.join(__dirname, '..', 'vendor', 'libredwg')].filter(Boolean);
@@ -76,7 +78,7 @@ async function cdrToPdf(bytes) {
  */
 async function toTdraw(bytes, ext) {
   const tool = findTraceDraw();
-  if (!tool || !EXTERNAL.includes(ext)) return null;
+  if (!tool || !TDRAW_INPUTS.includes(ext)) return null;
   const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'vectorstudio-tdraw-')), input = path.join(dir, 'entrada' + ext), output = path.join(dir, 'saida.tdraw');
   try {
     fs.writeFileSync(input, bytes);

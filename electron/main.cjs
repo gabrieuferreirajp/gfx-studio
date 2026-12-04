@@ -10,7 +10,9 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inl
 // O motor de booleanas (Paper.js) roda num worker isolado, sem tela nem rede, e precisa de eval: a exceção vale só para ele.
 const CSP_BOOLEAN_WORKER = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'");
 // Arquivos que a interface pode pedir por caminho (recentes, arrastar): caminho local comum e formato conhecido; nunca rede (\servidor) nem dispositivo.
-const OPENABLE = /\.(?:gfxs|vectorstudio|svg|cdr|pdf|ai|eps|dxf|dwg)$/i;
+const OPENABLE = /\.(?:gfxs|vectorstudio|svg|cdr|pdf|ai|eps|dxf|dwg|plt|emf|wmf|psd|cmx|ps|prn|docx|rtf|txt)$/i;
+/** Lidos pelo conversor do TraceDraw (.tdraw): a janela recebe os bytes e faz a conversão, com o Inkscape como reserva nos formatos antigos. */
+const FOREIGN = ['.cdr', '.pdf', '.ai', '.eps', '.plt', '.emf', '.wmf', '.psd', '.cmx', '.ps', '.prn', '.docx', '.rtf', '.txt'];
 const isOpenablePath = file => typeof file === 'string' && path.isAbsolute(file) && !/^[\\/]{2}/.test(file) && OPENABLE.test(file);
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, allowServiceWorkers: false, corsEnabled: true, stream: true } }]);
 let window = null;
@@ -94,6 +96,7 @@ async function readForEditor(file) {
   // AutoCAD: o DXF é lido pelo editor; o DWG é convertido antes em DXF.
   if (ext === '.dxf') return { kind: 'svg', name, source: ext, content: '', bytes: new Uint8Array(fs.readFileSync(file)) };
   if (ext === '.dwg') return { kind: 'svg', name, source: ext, content: '', bytes: await convertDwg(fs.readFileSync(file)) };
+  if (FOREIGN.includes(ext)) return { kind: 'foreign', name, source: ext, bytes: new Uint8Array(fs.readFileSync(file)) };
   // CDR: os bytes vão junto para o editor ler os estilos de texto (peso, alinhamento) gravados no arquivo.
   if (ext === '.pdf') { const bytes = fs.readFileSync(file); return { kind: 'pdf', name, source: ext, content: '', bytes: new Uint8Array(bytes), pages: pdfPageCount(bytes) }; }
   if (ext === '.cdr') { const bytes = fs.readFileSync(file), pdf = await cdrToPdf(bytes); if (pdf) return { kind: 'pdf', name, source: ext, content: '', bytes: pdf.bytes, pages: pdf.pages }; }
@@ -110,7 +113,7 @@ ipcMain.handle('vs:open-path', async (_event, request) => {
   try { return { ok: true, file: await readForEditor(file) }; } catch (error) { return { ok: false, error: error.message }; }
 });
 ipcMain.handle('vs:open-dialog', async () => {
-  const result = await dialog.showOpenDialog(window, { title: 'Abrir', properties: ['openFile'], filters: [{ name: 'Todos os suportados', extensions: ['gfxs', 'vectorstudio', 'cdr', 'pdf', 'ai', 'eps', 'svg', 'dxf', 'dwg'] }, { name: 'Projeto GFX Studio', extensions: ['gfxs', 'vectorstudio'] }, { name: 'CorelDRAW', extensions: ['cdr'] }, { name: 'PDF', extensions: ['pdf'] }, { name: 'Illustrator / EPS', extensions: ['ai', 'eps'] }, { name: 'SVG', extensions: ['svg'] }, { name: 'AutoCAD (DXF / DWG)', extensions: ['dxf', 'dwg'] }] });
+  const result = await dialog.showOpenDialog(window, { title: 'Abrir', properties: ['openFile'], filters: [{ name: 'Todos os suportados', extensions: ['gfxs', 'vectorstudio', 'cdr', 'pdf', 'ai', 'eps', 'svg', 'dxf', 'dwg', 'plt', 'emf', 'wmf', 'psd', 'cmx', 'ps', 'prn', 'docx', 'rtf', 'txt'] }, { name: 'Projeto GFX Studio', extensions: ['gfxs', 'vectorstudio'] }, { name: 'CorelDRAW', extensions: ['cdr'] }, { name: 'PDF', extensions: ['pdf'] }, { name: 'Illustrator / EPS', extensions: ['ai', 'eps'] }, { name: 'SVG', extensions: ['svg'] }, { name: 'AutoCAD (DXF / DWG)', extensions: ['dxf', 'dwg'] }, { name: 'Plotter e laser (PLT / HPGL)', extensions: ['plt'] }, { name: 'Metarquivo do Windows (EMF / WMF)', extensions: ['emf', 'wmf'] }, { name: 'Photoshop (PSD)', extensions: ['psd'] }, { name: 'CorelDRAW intercâmbio (CMX)', extensions: ['cmx'] }, { name: 'PostScript (PS / PRN)', extensions: ['ps', 'prn'] }, { name: 'Texto (DOCX / RTF / TXT)', extensions: ['docx', 'rtf', 'txt'] }] });
   if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
   try { return { ok: true, file: await readForEditor(result.filePaths[0]) }; } catch (error) { return { ok: false, error: error.message }; }
 });

@@ -46,3 +46,5 @@ npm.cmd run dist        # gera release\GFX-Studio-Setup-<versão>.exe (apagar os
 ```
 
 - **Caixa do texto artístico = contorno das letras** (`src/text/textInk.ts`, usada por `localBox` em `objectTransforms.ts`): seleção, alinhamento, tamanho/posição e encaixe usam a caixa justa (topo das maiúsculas até a base, com g/p/y descendo), medida pelo canvas do navegador; nos testes vale uma aproximação fixa. Texto de parágrafo (quadro) e texto em caminho mantêm a própria caixa.
+
+- **Formatos que abrem pelo tracedraw-cli** (`src/io/externalKinds.ts`, `electron/main.cjs` `FOREIGN`, `converters.cjs` `TDRAW_INPUTS`): CDR, PDF, AI, EPS e também PLT (HPGL), EMF, WMF, PSD, CMX, PS, PRN, DOCX, RTF e TXT. Abrir (menu, recentes, arrastar) devolve `kind: 'foreign'` com os bytes; a janela chama `openExternal` → `openViaTdraw`, com o Inkscape de reserva só para CDR/PDF/AI/EPS. Antes de 0.32 o menu Abrir e o arrastar ainda usavam o caminho antigo (PDF/Inkscape): só Importar usava o leitor novo.

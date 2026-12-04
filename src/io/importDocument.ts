@@ -9,6 +9,8 @@ import { decodeDxf, dxfToSvg } from './dxfImport';
 import { askPdfPages } from '../workspace/PdfPagesDialog';
 import { applyMatrix, translate } from '../geometry/objectTransforms';
 import { importTdraw, translateCliWarnings } from './tdrawImport';
+import { externalKind, TDRAW_ONLY, type ExternalKind } from './externalKinds';
+export { externalKind, type ExternalKind };
 
 const SUPPORTED = /^data:image\/(png|jpeg|gif|webp);base64,/;
 function load(src: string) { return new Promise<HTMLImageElement>((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(new Error('Imagem incorporada ilegível.')); image.src = src; }); }
@@ -43,8 +45,6 @@ export async function documentFromSvg(svg: string, name: string, cdrStyles?: Cdr
   const document = parseProject(serializeProject({ ...createDocument(), name, unit: 'mm', artboard: result.artboard, objects }));
   return { document, warnings: result.warnings };
 }
-export type ExternalKind = 'svg' | 'cdr' | 'pdf' | 'ai' | 'eps' | 'dxf' | 'dwg';
-export const externalKind = (fileName: string): ExternalKind | null => { const ext = fileName.toLowerCase().match(/\.(svg|cdr|pdf|ai|eps|dxf|dwg)$/)?.[1]; return (ext as ExternalKind) ?? null; };
 /** DXF (AutoCAD) como documento editável; o DWG chega aqui já convertido em DXF pelo aplicativo instalado. */
 export async function documentFromDxf(bytes: ArrayBuffer | Uint8Array, name: string) {
   const { svg, warnings } = dxfToSvg(decodeDxf(bytes));
@@ -132,6 +132,7 @@ export async function openExternal(file: File, action: 'abrir' | 'importar' = 'a
   const bytes = await file.arrayBuffer();
   // Primeiro o leitor do formato do TraceDraw; se ele não existir ou falhar, vale o caminho antigo (PDF/Inkscape).
   if (kind !== 'dwg') { const via = await openViaTdraw(bytes, name, '.' + kind, action).catch(() => undefined); if (via !== undefined) return via; }
+  if (TDRAW_ONLY.includes(kind)) throw new Error(`O conversor do TraceDraw não conseguiu ler este arquivo ${kind.toUpperCase()} (arquivo corrompido ou de uma variante que ele ainda não lê).`);
   // CDR: o conversor do tracedraw gera um PDF com todas as páginas; sem ele, o Inkscape lê só a primeira página.
   let pdfBytes: ArrayBuffer | Uint8Array = bytes, pdfPages: number | undefined;
   if (kind === 'cdr' && desktop.cdrToPdf) { const made = await desktop.cdrToPdf(bytes).catch(() => null); if (made?.ok) { pdfBytes = made.bytes; pdfPages = made.pages; } }
