@@ -105,7 +105,7 @@ export function averageMasks(a: Float32Array, b: Float32Array): Float32Array {
 }
 
 /** Média em janela (2r+1)² com somas acumuladas: tempo proporcional ao número de pixels, não ao raio. */
-function boxMean(src: Float32Array, w: number, h: number, r: number): Float32Array {
+export function boxMean(src: Float32Array, w: number, h: number, r: number): Float32Array {
   const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
   for (let y = 0; y < h; y++) {
     const row = y * w; let sum = 0;
@@ -144,5 +144,98 @@ export function guidedRefine(pixels: Pixels, mask: Uint8ClampedArray, strength: 
   for (let i = 0; i < n; i++) { const v = mII[i] - mI[i] * mI[i]; a[i] = (mIP[i] - mI[i] * mP[i]) / (v + eps); b[i] = mP[i] - a[i] * mI[i]; }
   const mA = boxMean(a, w, h, r), mB = boxMean(b, w, h, r), out = new Uint8ClampedArray(n);
   for (let i = 0; i < n; i++) out[i] = Math.round(Math.max(0, Math.min(1, mA[i] * I[i] + mB[i])) * 255);
+  return out;
+}
+
+/* ---------- Segunda passada da IA: o modelo olha de novo só o objeto, com mais pixels sobre ele ---------- */
+/** Retângulo em frações (0–1) da imagem ou da máscara. */
+export interface FractionRect { x: number; y: number; w: number; h: number }
+/** Caixa (frações 0–1) que envolve o que a máscara marca como objeto (`threshold` 0–1), ou `null` se não houver objeto. */
+export function maskBounds(mask: Float32Array, size: number, threshold = 0.25): FractionRect | null {
+  let x0 = size, y0 = size, x1 = -1, y1 = -1;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (mask[y * size + x] >= threshold) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  return { x: x0 / size, y: y0 / size, w: (x1 + 1 - x0) / size, h: (y1 + 1 - y0) / size };
+}
+/**
+ * Região da segunda passada: a caixa do objeto com margem, dentro da imagem. Devolve `null` quando não compensa:
+ * objeto minúsculo (provável ruído) ou que já ocupa quase tudo (ampliar não ganharia pixels).
+ */
+export function secondPassRect(bounds: FractionRect | null, margin = 0.07, maxCover = 0.7, minCover = 0.004): FractionRect | null {
+  if (!bounds || bounds.w * bounds.h < minCover) return null;
+  const x0 = Math.max(0, bounds.x - bounds.w * margin), y0 = Math.max(0, bounds.y - bounds.h * margin);
+  const x1 = Math.min(1, bounds.x + bounds.w * (1 + margin)), y1 = Math.min(1, bounds.y + bounds.h * (1 + margin));
+  const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  return rect.w * rect.h > maxCover ? null : rect;
+}
+/** Média (0–1) da máscara `size`×`size` dentro de um retângulo em frações. */
+export function meanInRect(mask: Float32Array, size: number, rect: FractionRect): number {
+  const x0 = Math.max(0, Math.floor(rect.x * size)), x1 = Math.min(size, Math.ceil((rect.x + rect.w) * size));
+  const y0 = Math.max(0, Math.floor(rect.y * size)), y1 = Math.min(size, Math.ceil((rect.y + rect.h) * size));
+  let sum = 0, count = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { sum += mask[y * size + x]; count++; }
+  return count ? sum / count : 0;
+}
+/**
+ * A segunda passada só vale se concordar com a primeira sobre o tamanho do objeto (ela refina a borda, não troca de
+ * objeto): a fração da região ocupada pelo objeto não pode mudar mais que ~30%.
+ */
+export function agreeSecondPass(first: Float32Array, size: number, rect: FractionRect, second: Float32Array): boolean {
+  const a = meanInRect(first, size, rect), b = meanInRect(second, size, { x: 0, y: 0, w: 1, h: 1 });
+  return a > 0 && b / a >= 0.75 && b / a <= 1.33;
+}
+/**
+ * Cola a máscara da segunda passada (`size`×`size`, cobre `rect`) sobre a base (w×h, 0–255). Perto da borda do retângulo
+ * a mistura é gradual, para não aparecer emenda.
+ */
+export function mergeSecondPass(base: Uint8ClampedArray, w: number, h: number, second: Float32Array, size: number, rect: FractionRect): Uint8ClampedArray {
+  const out = base.slice(), rx0 = Math.round(rect.x * w), ry0 = Math.round(rect.y * h), rx1 = Math.min(w, Math.round((rect.x + rect.w) * w)), ry1 = Math.min(h, Math.round((rect.y + rect.h) * h));
+  const rw = rx1 - rx0, rh = ry1 - ry0;
+  if (rw < 2 || rh < 2) return out;
+  const feather = Math.max(1, Math.min(rw, rh) * 0.06);
+  for (let y = ry0; y < ry1; y++) {
+    const fy = ((y + 0.5 - ry0) / rh) * size - 0.5, y0 = Math.max(0, Math.min(size - 1, Math.floor(fy))), y1 = Math.min(size - 1, y0 + 1), ty = Math.max(0, Math.min(1, fy - y0));
+    for (let x = rx0; x < rx1; x++) {
+      const fx = ((x + 0.5 - rx0) / rw) * size - 0.5, x0 = Math.max(0, Math.min(size - 1, Math.floor(fx))), x1 = Math.min(size - 1, x0 + 1), tx = Math.max(0, Math.min(1, fx - x0));
+      const top = second[y0 * size + x0] * (1 - tx) + second[y0 * size + x1] * tx, bottom = second[y1 * size + x0] * (1 - tx) + second[y1 * size + x1] * tx;
+      const v = (top * (1 - ty) + bottom * ty) * 255, edge = Math.min(x - rx0 + 0.5, rx1 - x - 0.5, y - ry0 + 0.5, ry1 - y - 0.5), k = Math.max(0, Math.min(1, edge / feather)), i = y * w + x;
+      out[i] = Math.round(base[i] * (1 - k) + v * k);
+    }
+  }
+  return out;
+}
+
+/* ---------- Limpar a cor da borda (como "Descontaminar cores" do Photoshop) ---------- */
+/**
+ * Na transição objeto→fundo cada pixel mistura a cor do objeto com a do fundo antigo (o contorno claro ou azulado que
+ * aparece ao pôr o recorte sobre outro fundo). Estima a cor pura do objeto ao lado (Blur-Fusion, Germer et al. 2021:
+ * duas passadas, raio grande e depois pequeno) e troca a cor dos pixels de transição. Só mexe onde a opacidade fica
+ * entre 0 e 100%: o miolo do objeto e o fundo oculto continuam como estavam. Devolve RGBA novo (o canal alfa da
+ * imagem é mantido). `alpha` é a opacidade 0–255 no mesmo tamanho da imagem.
+ */
+export function decontaminate(pixels: Pixels, alpha: Uint8ClampedArray): Uint8ClampedArray {
+  const { width: w, height: h, data } = pixels, n = w * h, out = new Uint8ClampedArray(data.length);
+  out.set(data);
+  const A = new Float32Array(n), invA = new Float32Array(n);
+  let hasBand = false;
+  for (let i = 0; i < n; i++) { const a = alpha[i] / 255; A[i] = a; invA[i] = 1 - a; if (alpha[i] > 0 && alpha[i] < 255) hasBand = true; }
+  if (!hasBand) return out;
+  const big = Math.max(4, Math.round(Math.max(w, h) * 0.04)), small = Math.max(2, Math.round(Math.max(w, h) * 0.004)), eps = 1e-4;
+  // Os canais são independentes: um de cada vez, para gastar menos memória.
+  for (let c = 0; c < 3; c++) {
+    const I = new Float32Array(n); let F = new Float32Array(n), B = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const v = data[i * 4 + c]; I[i] = v; F[i] = v; B[i] = v; }
+    for (const r of [big, small]) {
+      const mA = boxMean(A, w, h, r), mB = boxMean(invA, w, h, r), FA = new Float32Array(n), BA = new Float32Array(n);
+      for (let i = 0; i < n; i++) { FA[i] = F[i] * A[i]; BA[i] = B[i] * invA[i]; }
+      const mFA = boxMean(FA, w, h, r), mBA = boxMean(BA, w, h, r), nextF = new Float32Array(n), nextB = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const a = A[i], fHat = mA[i] > eps ? mFA[i] / mA[i] : F[i], bHat = mB[i] > eps ? mBA[i] / mB[i] : B[i], residual = I[i] - a * fHat - (1 - a) * bHat;
+        nextF[i] = fHat + a * residual; nextB[i] = bHat + (1 - a) * residual;
+      }
+      F = nextF; B = nextB;
+    }
+    for (let i = 0; i < n; i++) if (alpha[i] > 0 && alpha[i] < 255) out[i * 4 + c] = Math.round(Math.max(0, Math.min(255, F[i])));
+  }
   return out;
 }
