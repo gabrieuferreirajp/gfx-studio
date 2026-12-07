@@ -18,7 +18,7 @@ import { useGradientTool } from './useGradientTool';
 import { NodeOverlay } from './NodeOverlay';
 import { useObjectManipulation } from './useObjectManipulation';
 import { TransformOverlay } from './TransformOverlay';
-import { svgTransform, matrixOf, inverse, transformPoint, clipContents, boundsOf, selectionIds, type Bounds } from '../geometry/objectTransforms';
+import { svgTransform, matrixOf, inverse, transformPoint, clipContents, boundsOf, selectionIds, selectionUnitCount, type Bounds } from '../geometry/objectTransforms';
 import { localCommands, worldPathData } from '../geometry/worldGeometry';
 import { freehandObject, graphPaperObjects, polygonObject, spiralObject, starObject } from '../geometry/shapeFactory';
 import { allContents, canBeFrame, contentsByFrame, directContents, frameAt } from '../geometry/powerClip';
@@ -50,6 +50,16 @@ import { maskActive, maskSvg } from '../bitmap/layerMask';
 import { useJoinedAdd } from './useJoinedAdd';
 import { ParagraphFrames, useTextFrame } from './useTextFrame';
 import { colorAtPoint } from '../document/pickColor';
+import { BooleanIcon } from './BooleanIcon';
+import { booleanLabels, booleanSelectionError, type BooleanOperation } from '../geometry/booleanSelection';
+import { finishEditing } from '../state/useProjectFiles';
+/** Barra flutuante das operações booleanas, logo acima da seleção (2 formas ou mais), para não ir até a barra de propriedades. */
+function BooleanBar({ objects, viewport, busy, run }: { objects: VectorObject[]; viewport: { x: number; y: number; zoom: number }; busy: boolean; run: (op: BooleanOperation) => void }) {
+  const b = boundsOf(objects), above = viewport.y + b.y * viewport.zoom - 12, below = viewport.y + (b.y + b.height) * viewport.zoom + 12, flip = above < 44;
+  return <div className={`boolean-bar ${flip ? 'below' : ''}`} role="toolbar" aria-label="Operações booleanas" style={{ left: viewport.x + (b.x + b.width / 2) * viewport.zoom, top: flip ? below : above }} onPointerDown={e => e.stopPropagation()}>
+    {(Object.keys(booleanLabels) as BooleanOperation[]).map(op => <button type="button" key={op} title={booleanLabels[op]} aria-label={booleanLabels[op]} disabled={busy} onClick={() => run(op)}><BooleanIcon operation={op} /></button>)}
+  </div>;
+}
 /** Barra flutuante do PowerClip (CorelDRAW 2026): editar, selecionar conteúdo, extrair, travar e ajustar o conteúdo. */
 type PowerClipAction = 'edit' | 'select' | 'extract' | 'lock' | 'unlock' | 'fit' | 'fill' | 'stretch' | 'center';
 function PowerClipBar({ frame, viewport, command }: { frame: VectorObject; viewport: { x: number; y: number; zoom: number }; command: (c: PowerClipAction) => void }) {
@@ -182,7 +192,7 @@ const objectSnapTools = new Set<string>(['nodes', 'knife', 'crop', 'connector', 
 const editsSelection = new Set<string>(['nodes', 'envelope', 'perspective', 'mesh']);
 const snapTools: string[] = ['rectangle', 'ellipse', 'line', 'pen', 'pentool', 'bspline', 'polyline', 'threepoint', 'polygon', 'star', 'spiral', 'graph', 'text', ...dimensionTools];
 export function Canvas({rulers=false}:{rulers?:boolean}) {
-  const { textStyle, selectedIds, chooseObject, document, dispatch, tool, setTool, selectedId, select, setSelection, selectedNodes, fill, outline, shapeOptions, outlineWidth, beginEdit, commitEdit, viewport, setViewport, fitRequest, clipEdit, clipCommand, setMessage, clipPick, pickClipFrame, setFill, lockCommand, cutCommand } = useEditor();
+  const { textStyle, selectedIds, chooseObject, document, dispatch, tool, setTool, selectedId, select, setSelection, booleanCommand, booleanBusy, selectedNodes, fill, outline, shapeOptions, outlineWidth, beginEdit, commitEdit, viewport, setViewport, fitRequest, clipEdit, clipCommand, setMessage, clipPick, pickClipFrame, setFill, lockCommand, cutCommand } = useEditor();
   const paths = usePathTools();
   const curves = useCurveTools();
   const nodes = useNodeEditing();
@@ -535,6 +545,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
   const ghostObjects = manipulation.ghost?.objects, ghostContents = useMemo(() => contentsByFrame(ghostObjects ?? []), [ghostObjects]);
   const editing = clipEdit ? document.objects.find(o => o.id === clipEdit) : undefined;
   const powerClipFrame = selectedIds.length && !manipulation.isDragging() ? document.objects.find(o => contents.has(o.id) && chosen.has(o.id) && !o.clipParent) : undefined;
+  const booleanBar = tool === 'select' && !editing && !editingObject && !manipulation.isDragging() && selectionUnitCount(document.objects, selectedIds) >= 2 && !booleanSelectionError(document.objects, selectedIds);
   const page = document.artboard;
   return <main ref={workspace} className="workspace navigable-workspace">
     <svg ref={ref} className={`canvas-viewport cursor-${tool} ${workspaceLayout.wireframe ? 'wireframe' : ''} ${pathHover && tool === 'text' ? 'text-on-path' : ''} ${clipPick ? 'picking-frame' : ''} ${manipulation.duplicating ? 'is-duplicating' : ''} ${panning ? 'is-panning' : spaceHeld ? 'can-pan' : ''}`} aria-label="Área de trabalho vetorial" onMouseDown={event => { if (event.button === 2 && manipulation.isTransforming() && manipulation.markDuplicate()) { suppressMenu.current = Date.now(); event.preventDefault(); } }} onDoubleClick={event => { if (tool === 'lasso') { cut.complete(); return; } if (tool === 'pen' || tool === 'pentool') { paths.complete(); return; } if (curveDraftTools.includes(tool)) { curves.complete(); return; } const id = idAt(event.clientX, event.clientY), text = document.objects.find(o => o.id === id && o.type === 'text'); if (tool === 'select' && text) { openText(text.id); return; }
@@ -617,6 +628,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     {workspaceLayout.characterPanelOpen && (editingObject || (tool === 'text' && document.objects.some(o => o.type === 'text' && selectedIds.includes(o.id)))) && <CharacterPanel />}
     {editingObject && <TextEditor key={editingObject.id} object={editingObject} close={(removed, escape) => { setEditingText(null); if (escape) setTool('select'); if (removed) select(null); else select(editingObject.id); }} />}
     {tool === 'select' && !editing && powerClipFrame && <PowerClipBar frame={powerClipFrame} viewport={viewport} command={action => { if (action === 'select') { clipCommand('edit', powerClipFrame.id); setSelection(directContents(document.objects, powerClipFrame.id).map(o => o.id)); return; } clipCommand(action); }} />}
+    {booleanBar && <BooleanBar objects={document.objects.filter(o => chosen.has(o.id))} viewport={viewport} busy={booleanBusy} run={op => { finishEditing(); void booleanCommand(op); }} />}
     {editing && <div className="clip-edit-bar" role="status">Editando PowerClip ({allContents(document.objects, editing.id).length} objeto(s))<button onClick={() => clipCommand('finish')}>Concluir edição</button></div>}
     <div className="workspace-caption">{captions[tool] ?? (selectedId || tool !== 'select' ? 'Ctrl: proporção quadrada · Shift: a partir do centro · Scroll: zoom' : 'Scroll para zoom · Espaço + arrastar para mover a vista')}</div>{rulers && <Rulers />}</main>;
 }

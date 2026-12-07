@@ -602,7 +602,11 @@ body.picking-source .canvas-viewport{cursor:copy}
 .print-preview-sheet{flex:1;min-height:0;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:24px}
 .print-preview-sheet.fit{align-items:center}
 .print-preview-sheet img{background:#fff;box-shadow:0 4px 18px #0006}
-.powerclip-bar button{display:inline-flex;align-items:center;gap:4px;padding:4px 6px}.powerclip-sep{width:1px;background:var(--border);margin:2px 3px}
+.powerclip-bar button{display:inline-flex;align-items:center;gap:4px;padding:4px 6px}
+/* Barra flutuante das booleanas, acima da seleção (abaixo se não couber em cima). */
+.boolean-bar{position:absolute;transform:translate(-50%,-100%);z-index:6;display:flex;gap:1px;padding:3px;background:var(--surface);border:1px solid var(--hair,var(--border));border-radius:10px;box-shadow:var(--menu-shadow,0 3px 10px #0003);white-space:nowrap}.boolean-bar.below{transform:translateX(-50%)}
+.boolean-bar button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--text);cursor:pointer}.boolean-bar button:hover:not(:disabled){background:var(--track,var(--accent-bg))}.boolean-bar button:disabled{opacity:.4;cursor:default}
+.boolean-bar svg{width:20px;height:20px}.powerclip-sep{width:1px;background:var(--border);margin:2px 3px}
 
 .font-picker-top{display:flex;align-items:center;gap:4px;padding-right:6px}.font-picker-top .font-picker-search{flex:1}
 .font-row{display:flex;align-items:center}.font-row>button[role=option]{flex:1;min-width:0}
