@@ -26,7 +26,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['electron/**/*.cjs', 'scripts/**/*.mjs', 'tests/**/*.{ts,mjs}', 'vite.config.ts'],
+    files: ['electron/**/*.cjs', 'scripts/**/*.{mjs,cjs,ts}', 'tests/**/*.{ts,mjs}', 'vite.config.ts'],
     languageOptions: { globals: globals.node },
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
