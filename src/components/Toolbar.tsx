@@ -10,6 +10,7 @@ import { SocialMediaDialog } from '../workspace/SocialMediaDialog';
 import { createObject, type Tool } from '../document/model';
 import { NodeToolIcon, LayerMaskIcon, DropShadowIcon, TransparencyIcon, SocialMediaIcon, TextToolIcon } from './ToolIcons';
 import { Stamp, Brush, Combine } from 'lucide-react';
+import { GradientToolIcon } from './ToolIcons';
 import { Crop, Slice, ScissorsLineDashed, Eraser, Frame, Rotate3d, Grid2x2, MoveHorizontal, DraftingCompass, Scaling, MessageSquareText, PaintBucket, Cable, CornerDownRight, Route, Lasso } from 'lucide-react';
 // Atalhos e agrupamento seguem a caixa de ferramentas do CorelDRAW (F5–F10, Y, A, D, Z, H).
 // `flyout`: ferramentas que dividem o mesmo botão (menu suspenso com triângulo, como no Corel).
@@ -49,6 +50,7 @@ export const toolItems = [
   { id: 'envelope', label: 'Envelope', key: '', icon: Frame, group: 6, flyout: 'effects', inEffects: true },
   { id: 'perspective', label: 'Perspectiva', key: '', icon: Rotate3d, group: 6, flyout: 'effects', inEffects: true },
   { id: 'transparency', label: 'Transparência', key: '', icon: TransparencyIcon, group: 6, flyout: 'transparency' },
+  { id: 'gradient', label: 'Degradê (como no Photoshop)', key: 'G', icon: GradientToolIcon, group: 6, flyout: 'gradient' },
   { id: 'eyedropper', label: 'Conta-gotas de atributos', key: '', icon: Pipette, group: 6, flyout: 'eyedropper' },
   { id: 'mesh', label: 'Preenchimento de malha', key: 'M', icon: Grid2x2, group: 6, flyout: 'eyedropper' },
   { id: 'smartFill', label: 'Preenchimento inteligente', key: '', icon: PaintBucket, group: 6, flyout: 'eyedropper' },

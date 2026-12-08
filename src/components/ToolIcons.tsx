@@ -50,3 +50,10 @@ export function SocialMediaIcon({ size = 24, strokeWidth = 1.7, className }: Ico
     <path d="M10.6 16.6c.5-.6 1.4-.5 1.4.2 0-.7.9-.8 1.4-.2.4.5 0 1.1-1.4 2-1.4-.9-1.8-1.5-1.4-2z" fill="currentColor" strokeWidth={strokeWidth * 0.5} />
   </svg>;
 }
+/** Ferramenta Degradê (Photoshop): retângulo com degradê do escuro ao claro. */
+export function GradientToolIcon({ size = 24, strokeWidth = 1.7, className }: IconProps) {
+  return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth * 0.8} aria-hidden="true">
+    <defs><linearGradient id="gradient-tool-icon"><stop offset="0" stopColor="currentColor" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
+    <rect x="3.5" y="5" width="17" height="14" rx="1.5" fill="url(#gradient-tool-icon)" />
+  </svg>;
+}

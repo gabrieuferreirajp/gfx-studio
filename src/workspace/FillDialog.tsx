@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowLeftRight, Ban, Square, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Ban, Square } from 'lucide-react';
 import { useEditor } from '../state/EditorContext';
 import { finishEditing } from '../state/useProjectFiles';
-import type { FillGradient, GradientStop } from '../document/model';
-import { colorAt, defaultFill, gradientFill, paintTargets, renderStops, solidFill, sortStops } from '../document/paint';
+import type { FillGradient } from '../document/model';
+import { defaultFill, gradientFill, paintTargets, renderStops, solidFill, sortStops } from '../document/paint';
+import { mergeStops, reverseRecipe, splitStops, type GradientRecipe } from '../document/gradientStops';
+import { GradientEditor, GradientPresets } from './GradientEditor';
 import { ColorPicker } from './ColorPicker';
 import { PatternEditor } from './PatternEditor';
 import { defaultPattern, patternFill } from '../document/patterns';
@@ -76,17 +78,18 @@ function GradientHandles({ gradient: g, onChange }: { gradient: FillGradient; on
 export function FillDialog({ close }: { close: () => void }) {
   const { document, selectedIds, dispatch, amend, commitEdit, fill, setFill, setMessage } = useEditor();
   const move = useDialogDrag(), original = useRef(document.objects), finished = useRef(false), previewed = useRef(false);
-  const ref = useRef<HTMLDialogElement>(null), bar = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDialogElement>(null);
   const targets = paintTargets(document.objects, selectedIds), first = targets[0];
   const startColor = first ? (first.fill === 'none' ? '#000000' : first.fill) : fill === 'none' ? '#000000' : fill;
   const [kind, setKind] = useState<Kind>(first ? first.fillPattern ? (first.fillPattern.kind === 'bitmap' ? 'bitmap' : 'twocolor') : first.fillGradient ? 'gradient' : first.fill === 'none' ? 'none' : 'uniform' : fill === 'none' ? 'none' : 'uniform');
   const [color, setColor] = useState(startColor), [cmyk, setCmyk] = useState<Cmyk | undefined>(() => first ? activeCmyk(first.fillCmyk, first.fill) : undefined);
   const pick = (hex: string, c?: Cmyk) => { setColor(hex); setCmyk(c); };
   const [gradient, setGradient] = useState<FillGradient>(() => first?.fillGradient ?? defaultFill('linear', startColor, '#ffffff'));
-  const [active, setActive] = useState(0);
+  // Degradê no estilo do Photoshop: cores e opacidades editadas separadas (a lista do documento é a junção).
+  const [recipe, setRecipeState] = useState<GradientRecipe>(() => splitStops(gradient.stops));
+  const setRecipe = (r: GradientRecipe) => { setRecipeState(r); setGradient(g => ({ ...g, stops: mergeStops(r) })); };
   const [pattern, setPattern] = useState<FillPattern>(() => first?.fillPattern ?? defaultPattern(startColor));
   const [tile, setTile] = useState<FillPattern>(() => first?.fillPattern?.kind === 'bitmap' ? first.fillPattern : { kind: 'bitmap', size: 37.8 });
-  const latest = useRef(gradient); latest.current = gradient;
   useEffect(() => { ref.current?.showModal(); }, []);
   const fillOf = (o: VectorObject): VectorObject => kind === 'twocolor' ? patternFill(o, pattern) : kind === 'bitmap' ? (tile.src ? patternFill(o, tile) : o) : kind === 'gradient' ? gradientFill(o, gradient) : withCmyk(solidFill(o, kind === 'none' ? 'none' : color), kind === 'none' ? undefined : activeCmyk(cmyk, color));
   // Prévia ao vivo no desenho (sem entrar no Desfazer): a janela fica por cima sem desfocar o fundo e pode ser arrastada.
@@ -97,29 +100,8 @@ export function FillDialog({ close }: { close: () => void }) {
   }, [kind, color, cmyk, gradient, pattern, tile]); // eslint-disable-line react-hooks/exhaustive-deps
   const restore = () => { if (previewed.current) { amend({ type: 'set-objects', objects: original.current }); previewed.current = false; } };
   const cancel = () => { if (!finished.current) { finished.current = true; restore(); } close(); };
-  const stops = sortStops(gradient.stops), stop = stops[Math.min(active, stops.length - 1)], t = transformOf(gradient);
-  const setStops = (next: GradientStop[], select?: GradientStop) => { const sorted = sortStops(next); setGradient(g => ({ ...g, stops: sorted })); if (select) setActive(sorted.indexOf(select)); };
-  const updateStop = (patch: Partial<GradientStop>) => { const next = { ...stop, ...patch }; setStops(stops.map(s => s === stop ? next : s), next); };
-  const removeStop = () => { if (stops.length > 2) { setStops(stops.filter(s => s !== stop)); setActive(0); } };
+  const stops = sortStops(gradient.stops), t = transformOf(gradient);
   const setTransform = (patch: Partial<typeof t>) => { const v = { ...t, ...patch }; if (Object.values(v).every(Number.isFinite) && v.size > 0) setGradient(g => withTransform(g, v)); };
-  function dragStop(event: ReactPointerEvent<HTMLButtonElement>, s: GradientStop) {
-    event.preventDefault(); setActive(stops.indexOf(s));
-    const rect = bar.current!.getBoundingClientRect(), target = event.currentTarget; let index = stops.indexOf(s);
-    target.setPointerCapture(event.pointerId);
-    const move = (e: PointerEvent) => {
-      const g = latest.current, sorted = sortStops(g.stops), next = { ...sorted[index], offset: round(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)), 3) };
-      const moved = sortStops(sorted.map((x, i) => i === index ? next : x)); index = moved.indexOf(next);
-      latest.current = { ...g, stops: moved }; setGradient(latest.current); setActive(index);
-    };
-    const up = () => { target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', up); };
-    target.addEventListener('pointermove', move); target.addEventListener('pointerup', up);
-  }
-  function addStop(clientX: number) {
-    const r = bar.current!.getBoundingClientRect(), offset = round(Math.max(0, Math.min(1, (clientX - r.left) / r.width)), 3);
-    if (stops.length >= 64) return;
-    const added = { ...colorAt(stops, offset), offset };
-    setStops([...stops, added], added);
-  }
   function apply() {
     finishEditing();
     if (!targets.length) {
@@ -144,7 +126,7 @@ export function FillDialog({ close }: { close: () => void }) {
       <header {...move.handle}><h2>Editar preenchimento</h2>{!targets.length && <span className="paint-dialog-scope">Padrão para novos objetos</span>}</header>
       <div className="fill-tabs" role="tablist" aria-label="Tipo de preenchimento">{tabs.map(([id, label, available]) => <button type="button" role="tab" key={id} aria-selected={kind === id} className={kind === id ? 'active' : ''} title={label + (id !== 'none' && id !== 'uniform' && gradientDisabled ? ' — selecione um objeto' : '')} aria-label={label} disabled={!available || (id !== 'none' && id !== 'uniform' && gradientDisabled)} onClick={() => setKind(id as Kind)}>{tabIcon(id)}</button>)}</div>
       {kind === 'none' && <div className="fill-empty"><Ban size={42} strokeWidth={1.2} /><p>{targets.length ? 'O objeto ficará sem preenchimento (transparente por dentro).' : 'Os próximos objetos serão criados sem preenchimento.'}</p></div>}
-      {kind === 'uniform' && <div className="fill-uniform"><section><h3>Preenchimento uniforme</h3><ColorPicker value={color} cmyk={cmyk} onChange={pick} /></section>
+      {kind === 'uniform' && <div className="fill-uniform"><section><h3>Preenchimento uniforme</h3><ColorPicker value={color} cmyk={cmyk} onChange={pick} trackCmyk /></section>
         <aside className="fill-compare"><span>Antigo</span><span className="swatch-large" style={{ background: first?.fill && first.fill !== 'none' ? first.fill : 'transparent' }} /><span>Novo</span><span className="swatch-large" style={{ background: color }} /></aside></div>}
       {kind === 'twocolor' && <PatternEditor pattern={pattern} onChange={setPattern} unit={document.unit ?? 'px'} />}
       {kind === 'bitmap' && <PatternEditor pattern={tile} onChange={setTile} unit={document.unit ?? 'px'} />}
@@ -152,23 +134,14 @@ export function FillDialog({ close }: { close: () => void }) {
         <section className="fill-gradient-left">
           <h3>Preenchimento gradiente</h3>
           <div className="fill-gradient-preview-wrap"><GradientSwatch gradient={gradient} id="fill-dialog-preview" className="fill-gradient-preview" /><GradientHandles gradient={gradient} onChange={setGradient} /></div>
-          <div className="gradient-bar-wrap">
-            <div ref={bar} className="gradient-bar" title="Duplo clique: adicionar ponto de cor" onDoubleClick={e => addStop(e.clientX)}><GradientSwatch gradient={{ ...gradient, type: 'linear', x1: 0, y1: 0.5, x2: 1, y2: 0.5, spread: 'pad' }} id="fill-dialog-bar" className="gradient-bar-fill" /></div>
-            {stops.map((s, i) => <button type="button" key={i} className={`gradient-stop ${s === stop ? 'active' : ''}`} style={{ left: `${s.offset * 100}%` }} aria-label={`Ponto de cor ${i + 1}: ${s.color.toUpperCase()} em ${Math.round(s.offset * 100)}%`} title="Arraste para mover · Delete remove" onPointerDown={e => dragStop(e, s)} onKeyDown={e => { if (e.key === 'Delete') { e.preventDefault(); removeStop(); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); updateStop({ offset: Math.max(0, Math.min(1, round(s.offset + (e.key === 'ArrowLeft' ? -0.01 : 0.01), 3))) }); } }}><span style={{ background: s.color }} /></button>)}
-          </div>
-          <p className="gradient-hint">Duplo clique na barra adiciona um ponto de cor; arraste os pontos para movê-los.</p>
-          <div className="gradient-stop-fields">
-            <label>Transparência<span className="unit-input"><input type="number" min={0} max={100} value={Math.round((1 - (stop.opacity ?? 1)) * 100)} aria-label="Transparência do ponto de cor (%)" onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) updateStop({ opacity: 1 - Math.max(0, Math.min(100, v)) / 100 }); }} />%</span></label>
-            <label>Posição<span className="unit-input"><input type="number" min={0} max={100} value={round(stop.offset * 100)} aria-label="Posição do ponto de cor (%)" onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) updateStop({ offset: Math.max(0, Math.min(100, v)) / 100 }); }} />%</span></label>
-            <button type="button" className="icon-text" disabled={stops.length <= 2} onClick={removeStop} title="Excluir o ponto de cor selecionado (Delete)"><Trash2 size={14} />Excluir ponto</button>
-          </div>
-          <ColorPicker value={stop.color} onChange={c => updateStop({ color: c })} label="Cor do ponto" />
+          <GradientPresets current={recipe} onPick={setRecipe} />
+          <GradientEditor recipe={recipe} onChange={setRecipe} />
         </section>
         <section className="fill-gradient-right">
           <h3>Transição de mistura</h3>
           <div className="option-row"><span>Tipo:</span><div className="icon-group" role="radiogroup" aria-label="Tipo de degradê">{([['linear', 'Preenchimento gradiente linear'], ['radial', 'Preenchimento gradiente elíptico'], ['conical', 'Preenchimento gradiente cônico — não disponível'], ['square', 'Preenchimento gradiente retangular — não disponível']] as const).map(([id, label]) => <button type="button" role="radio" key={id} aria-checked={gradient.type === id} aria-label={label} title={label} className={gradient.type === id ? 'active' : ''} disabled={id === 'conical' || id === 'square'} onClick={() => setGradient(g => withTransform({ ...g, type: id as FillGradient['type'] }, transformOf(g)))}>{typeIcon(id)}</button>)}</div></div>
           <div className="option-row"><span>Arranjo:</span><div className="icon-group" role="radiogroup" aria-label="Arranjo do degradê">{([['pad', 'Padrão'], ['reflect', 'Repetir e espelhar'], ['repeat', 'Repetir']] as const).map(([id, label]) => <button type="button" role="radio" key={id} aria-checked={(gradient.spread ?? 'pad') === id} aria-label={label} title={label} className={(gradient.spread ?? 'pad') === id ? 'active' : ''} onClick={() => setGradient(g => id === 'pad' ? { ...g, spread: undefined } : { ...g, spread: id })}><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2" y="3" width="16" height="14" fill="none" stroke="currentColor" />{id === 'pad' ? <rect x="4" y="5" width="6" height="10" fill="currentColor" opacity=".55" /> : id === 'reflect' ? <><rect x="4" y="5" width="6" height="10" fill="currentColor" opacity=".55" /><rect x="10" y="5" width="6" height="10" fill="currentColor" opacity=".25" /></> : <><rect x="4" y="5" width="4" height="10" fill="currentColor" opacity=".55" /><rect x="11" y="5" width="4" height="10" fill="currentColor" opacity=".55" /></>}</svg></button>)}</div></div>
-          <button type="button" className="icon-text" onClick={() => setStops(stops.map(s => ({ ...s, offset: round(1 - s.offset, 4) })))}><ArrowLeftRight size={14} />Reverter preenchimento</button>
+          <button type="button" className="icon-text" onClick={() => setRecipe(reverseRecipe(recipe))}><ArrowLeftRight size={14} />Reverter preenchimento</button>
           <h3>Fluxo</h3>
           <div className="option-row"><label className="settings-check"><input type="checkbox" checked={!!gradient.steps} onChange={e => setGradient(g => e.target.checked ? { ...g, steps: 8 } : { ...g, steps: undefined })} />Etapas:</label><input type="number" className="small-number" min={2} max={256} disabled={!gradient.steps} value={gradient.steps ?? 256} aria-label="Número de etapas" onChange={e => { const v = Math.round(Number(e.target.value)); if (v >= 2 && v <= 256) setGradient(g => ({ ...g, steps: v })); }} /></div>
           <div className="option-row"><span>Aceleração:</span><input type="number" className="small-number" min={-100} max={100} step={1} value={gradient.acceleration ?? 0} aria-label="Aceleração do degradê" onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) setGradient(g => ({ ...g, acceleration: Math.max(-100, Math.min(100, v)) || undefined })); }} /></div>

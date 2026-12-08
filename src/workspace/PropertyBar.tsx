@@ -1,4 +1,5 @@
 import {Group,Ungroup,PenLine,SendToBack,Spline as Curves} from 'lucide-react';
+import {GradientToolControls} from './GradientToolBar';
 /** Ferramentas que desenham objetos novos (têm o botão Desenhar atrás). */
 const drawingTools=new Set<string>(['rectangle','ellipse','polygon','star','spiral','graph','line','pen','pentool','bspline','polyline','threepoint','freehand']);
 /** Desagrupar tudo: dois quadros separados com as setas para fora. */
@@ -47,6 +48,7 @@ export function PropertyBar(){
   {drawingTools.has(tool)&&<button type="button" className={`command-icon draw-behind ${layout.drawBehind?'active':''}`} aria-pressed={layout.drawBehind} aria-label="Desenhar atrás" title="Desenhar atrás: o que você desenha entra atrás dos objetos selecionados (ou no fundo da camada), e não por cima de tudo" onClick={()=>setLayout(s=>({...s,drawBehind:!s.drawBehind}))}><SendToBack size={16}/></button>}
   {options.length>0?<span className="tool-options">{options.map(([key,label,min,max])=><label key={key}>{label}<input type="number" aria-label={label} min={min} max={max} value={shapeOptions[key]} onChange={e=>{if(e.target.value!=='')setShapeOptions(normalizeShapeOptions({...shapeOptions,[key]:Number(e.target.value)}));}}/></label>)}</span>
   :tool==='transparency'?<TransparencyControls compact/>
+  :tool==='gradient'?<GradientToolControls/>
   :tool==='envelope'||tool==='perspective'?<DeformControls mode={tool}/>
   :tool==='mesh'?<MeshControls/>
   :tool==='smartFill'?<SmartFillControls/>

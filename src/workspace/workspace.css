@@ -761,3 +761,66 @@ body.picking-source .canvas-viewport{cursor:copy}
 .canvas-viewport.wireframe .vector-object,.canvas-viewport.wireframe .vector-object *{fill:none!important;stroke:#111!important;stroke-width:1px!important;vector-effect:non-scaling-stroke;opacity:1!important;filter:none!important;mask:none!important;mix-blend-mode:normal!important}
 .canvas-viewport.wireframe .vector-object image{opacity:.16!important;stroke:none!important}
 .align-guides line{stroke:#00a99d;stroke-width:1.2;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
+/* Exportar com prévia (CorelDRAW): miniatura à esquerda, opções à direita. */
+.workspace-settings.export-dialog{width:980px;max-width:calc(100vw - 32px)}
+.export-body{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;margin-top:10px}
+.export-preview{display:flex;flex-direction:column;gap:6px;min-width:0}
+.export-preview-tools{display:flex;align-items:center;gap:4px;font-size:11px}
+.export-preview-tools button{display:inline-grid;place-items:center;min-width:28px;height:24px;padding:0 8px;font-size:11px}
+.export-zoom{margin-left:6px;color:var(--muted)}.export-preview-hint{margin-left:auto;color:var(--muted)}
+.export-preview-view{position:relative;height:440px;overflow:auto;border:1px solid var(--border);border-radius:8px;background:#e9eaee;cursor:grab}
+.export-preview-view:active{cursor:grabbing}
+.export-preview-view.is-transparent{background-color:#fff;background-image:linear-gradient(45deg,#d9dbe0 25%,transparent 25%,transparent 75%,#d9dbe0 75%),linear-gradient(45deg,#d9dbe0 25%,transparent 25%,transparent 75%,#d9dbe0 75%);background-size:16px 16px;background-position:0 0,8px 8px}
+.export-preview-view img{display:block;margin:12px auto;user-select:none;-webkit-user-drag:none;box-shadow:0 0 0 1px #0002;max-width:none;max-height:none}
+.export-preview-view.is-fit{cursor:default;overflow:hidden}.export-preview-view.is-fit img{position:absolute;inset:0;margin:auto;max-width:calc(100% - 24px);max-height:calc(100% - 24px)}
+.export-preview-empty{color:var(--muted);font-size:12px;padding:20px;text-align:center}
+.export-preview-busy{position:absolute;right:8px;top:8px;font-size:10px;padding:2px 8px;border-radius:9px;background:var(--surface);color:var(--muted);box-shadow:0 1px 4px #0002}
+.export-preview-info{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px}
+.export-settings{display:flex;flex-direction:column;gap:6px;min-width:0}
+.export-settings .settings-row select{max-width:190px}
+.export-group{border:1px solid var(--border);border-radius:8px;padding:6px 10px 8px;margin:4px 0 0;display:flex;flex-direction:column;gap:4px}
+.export-group legend{font-size:11px;font-weight:600;padding:0 4px}
+.export-group .muted,.export-settings p{font-size:11px;margin:2px 0}
+.export-unit{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)}.export-unit input{width:84px}
+.export-presets{display:flex;gap:4px;flex-wrap:wrap}.export-presets button{font-size:11px;padding:2px 8px}
+.desktop-app dialog .export-presets button[aria-pressed=true]:not(.primary):not(.dock-close),.desktop-app dialog .export-preview-tools button[aria-pressed=true]:not(.primary):not(.dock-close){background:var(--sel-bg)!important;color:var(--sel-fg)!important;box-shadow:inset 0 0 0 1px var(--sel-line)}
+@media(max-width:820px){.export-body{grid-template-columns:1fr}.export-preview-view{height:300px}}
+/* Editor de degradê no estilo do Photoshop: opacidade em cima, cor embaixo. */
+.gradient-editor{display:flex;flex-direction:column;gap:6px;min-width:0}
+.gradient-editor-bar{position:relative;padding:0 9px}
+.gradient-stop-row{position:relative;height:20px;cursor:copy}
+.gradient-editor-strip{height:28px;border:1px solid var(--border);border-radius:3px;overflow:hidden;background-color:#fff;background-image:linear-gradient(45deg,#d4d6db 25%,transparent 25%,transparent 75%,#d4d6db 75%),linear-gradient(45deg,#d4d6db 25%,transparent 25%,transparent 75%,#d4d6db 75%);background-size:10px 10px;background-position:0 0,5px 5px}
+.gradient-editor-strip span{display:block;width:100%;height:100%}
+.desktop-app .workspace-settings .gradient-pin,.gradient-pin{position:absolute;width:14px;height:14px;margin-left:-7px;padding:0;border:1px solid #555!important;border-radius:2px!important;background:var(--pin)!important;cursor:ew-resize;box-shadow:0 0 0 1px #fff}
+.gradient-pin.is-alpha{top:0}.gradient-pin.is-color{bottom:0}
+.gradient-pin::after{content:"";position:absolute;left:50%;margin-left:-4px;border:4px solid transparent}
+.gradient-pin.is-alpha::after{top:12px;border-top-color:#555}.gradient-pin.is-color::after{bottom:12px;border-bottom-color:#555}
+.desktop-app .workspace-settings .gradient-pin.active,.gradient-pin.active{border-color:var(--blue,#1a73e8)!important;box-shadow:0 0 0 2px var(--blue,#1a73e8)}
+.gradient-pin.is-removing{opacity:.35}
+.gradient-editor-stop{border:1px solid var(--border);border-radius:8px;padding:6px 10px 10px;margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.gradient-editor-stop legend{font-size:11px;font-weight:600;padding:0 4px}
+.gradient-editor-stop .color-picker{flex-basis:100%}
+.gradient-field{display:flex;align-items:center;gap:6px;font-size:11px}
+.gradient-field input[type=range]{width:120px;accent-color:var(--accent)}
+.gradient-field input[type=number]{width:56px}
+.gradient-presets{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.desktop-app .workspace-settings .gradient-preset,.gradient-preset{width:30px;height:30px;padding:2px!important;border:1px solid var(--border)!important;border-radius:4px!important;background-color:#fff!important;background-image:linear-gradient(45deg,#d4d6db 25%,transparent 25%,transparent 75%,#d4d6db 75%),linear-gradient(45deg,#d4d6db 25%,transparent 25%,transparent 75%,#d4d6db 75%)!important;background-size:8px 8px!important;background-position:0 0,4px 4px!important;display:grid;place-items:center;cursor:pointer}
+.gradient-preset>span{display:block;width:100%;height:100%;border-radius:2px}
+.gradient-preset:hover{outline:2px solid var(--blue,#1a73e8)}
+.desktop-app .workspace-settings .gradient-preset-add,.gradient-preset-add{background-image:none!important;color:var(--muted)}
+.gradient-preset-wrap{position:relative;display:inline-flex}
+.gradient-preset-remove{position:absolute;top:-4px;right:-4px;width:13px;height:13px;display:none;place-items:center;padding:0!important;border:1px solid var(--border)!important;border-radius:50%!important;background:var(--surface)!important;color:var(--text)}
+.gradient-preset-wrap:hover .gradient-preset-remove,.gradient-preset-remove:focus-visible{display:grid}
+.workspace-settings.gradient-editor-dialog{width:560px}
+.gradient-editor-dialog h3{font-size:12px;font-weight:600;margin:10px 0 6px}
+.gradient-editor-dialog footer{display:flex;justify-content:flex-end;margin-top:12px}
+/* Barra de propriedades da ferramenta Degradê */
+.gradient-tool-controls{display:inline-flex;align-items:center;gap:10px;font-size:11px}
+.gradient-tool-picker{position:relative;display:inline-flex;align-items:center}
+.desktop-app .corel-bar .gradient-tool-swatch,.gradient-tool-swatch{width:110px;height:22px;padding:2px!important;border:1px solid var(--border)!important;border-radius:3px 0 0 3px!important;background-color:#fff!important;background-image:linear-gradient(45deg,#d4d6db 25%,transparent 25%,transparent 75%,#d4d6db 75%),linear-gradient(45deg,#d4d6db 25%,transparent 25%,transparent 75%,#d4d6db 75%)!important;background-size:8px 8px!important;background-position:0 0,4px 4px!important;cursor:pointer}
+.gradient-tool-swatch>span{display:block;width:100%;height:100%}
+.desktop-app .corel-bar .gradient-tool-more,.gradient-tool-more{height:22px;width:18px;padding:0!important;border:1px solid var(--border)!important;border-left:0!important;border-radius:0 3px 3px 0!important;display:grid;place-items:center}
+.gradient-tool-popover{position:absolute;top:26px;left:0;z-index:30;width:250px;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px #0003}
+.gradient-tool-opacity{display:inline-flex;align-items:center;gap:4px}.gradient-tool-opacity input{width:50px}
+.gradient-tool-hint{color:var(--muted)}
+.workspace-settings.gradient-editor-dialog{overflow-x:hidden}.gradient-editor p.gradient-hint{white-space:normal;margin:0}

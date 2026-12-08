@@ -1,7 +1,7 @@
 import type { DocumentUnit } from './units.ts';
 import type { BlendMode } from './transparency.ts';
 import type { ArrowKind } from './paint.ts';
-export type Tool = 'select' | 'rectangle' | 'ellipse' | 'text' | 'line' | 'pen' | 'nodes' | 'freehand' | 'polygon' | 'star' | 'spiral' | 'graph' | 'zoom' | 'pan' | 'eyedropper' | 'pentool' | 'bspline' | 'polyline' | 'threepoint' | 'dimension' | 'transparency' | 'crop' | 'knife' | 'eraser' | 'virtualDelete' | 'shapeBuilder' | 'envelope' | 'perspective' | 'mesh' | 'dimHV' | 'dimAngle' | 'dimSegment' | 'callout' | 'smartFill' | 'connector' | 'elbowConnector' | 'roundConnector' | 'dropShadow' | 'contour' | 'blockShadow' | 'lasso' | 'maskBrush' | 'cloneStamp' | 'brush';
+export type Tool = 'select' | 'rectangle' | 'ellipse' | 'text' | 'line' | 'pen' | 'nodes' | 'freehand' | 'polygon' | 'star' | 'spiral' | 'graph' | 'zoom' | 'pan' | 'eyedropper' | 'pentool' | 'bspline' | 'polyline' | 'threepoint' | 'dimension' | 'transparency' | 'gradient' | 'crop' | 'knife' | 'eraser' | 'virtualDelete' | 'shapeBuilder' | 'envelope' | 'perspective' | 'mesh' | 'dimHV' | 'dimAngle' | 'dimSegment' | 'callout' | 'smartFill' | 'connector' | 'elbowConnector' | 'roundConnector' | 'dropShadow' | 'contour' | 'blockShadow' | 'lasso' | 'maskBrush' | 'cloneStamp' | 'brush';
 export type NodeMode = 'corner' | 'smooth' | 'symmetric';
 export type VectorKind = 'rectangle' | 'ellipse' | 'text' | 'path' | 'image';
 export type PathCommand = { type: 'M' | 'L'; x: number; y: number } | { type: 'C'; x1: number; y1: number; x2: number; y2: number; x: number; y: number } | { type: 'Z' };

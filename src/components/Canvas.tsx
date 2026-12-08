@@ -53,6 +53,7 @@ import { colorAtPoint } from '../document/pickColor';
 import { BooleanIcon } from './BooleanIcon';
 import { booleanLabels, booleanSelectionError, type BooleanOperation } from '../geometry/booleanSelection';
 import { finishEditing } from '../state/useProjectFiles';
+import { useFillGradientTool } from './useFillGradientTool';
 /** Barra flutuante das operações booleanas, logo acima da seleção (2 formas ou mais), para não ir até a barra de propriedades. */
 function BooleanBar({ objects, viewport, busy, run }: { objects: VectorObject[]; viewport: { x: number; y: number; zoom: number }; busy: boolean; run: (op: BooleanOperation) => void }) {
   const b = boundsOf(objects), above = viewport.y + b.y * viewport.zoom - 12, below = viewport.y + (b.y + b.height) * viewport.zoom + 12, flip = above < 44;
@@ -177,6 +178,7 @@ const captions: Partial<Record<Tool, string>> = {
   envelope: 'Envelope: clique num objeto e arraste os nós · Ctrl: nó oposto junto · Shift: oposto espelhado · Modo sem restrições: duplo clique adiciona/exclui nós',
   perspective: 'Perspectiva: clique num objeto e arraste os quatro cantos',
   mesh: 'Preenchimento de malha: clique numa forma, clique nos nós (Shift soma) e escolha a cor na paleta · Linhas/colunas na barra',
+  gradient: 'Degradê (como no Photoshop): arraste sobre o objeto do início ao fim · Shift: 45° · Alças: início e fim · Clique na amostra da barra para editar as cores',
   transparency: 'Transparência: clique no objeto e ajuste na barra · Arraste sobre o objeto para criar um degradê · Alças: início e fim',
   line: 'Linha de 2 pontos: arraste do início ao fim · Shift ou Ctrl: ângulos de 15° (horizontal, vertical, 45°)',
   zoom: 'Clique: aproximar · Shift + clique ou botão direito: afastar',
@@ -201,6 +203,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
   const spacing = useTextSpacing();
   const corners = useCornerHandles();
   const gradientTool = useGradientTool();
+  const fillGradient = useFillGradientTool();
   const manipulation = useObjectManipulation();
   const cut = useCutTools();
   const builder = useShapeBuilder();
@@ -289,7 +292,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     const element = ref.current!;
     function wheel(event: WheelEvent) {
       event.preventDefault();
-      if (creation.current || freehand.current || pan.current || paths.isDragging() || curves.isDragging() || nodes.isDragging() || manipulation.isDragging() || dimension.isDragging() || deform.isDragging() || cut.isDragging() || builder.isDragging() || connector.isDragging() || effectsTool.isDragging() || maskBrush.isDragging() || stamp.isDragging() || paintBrush.isDragging() || textFrame.isDragging() || spacing.isDragging() || corners.isDragging() || gradientTool.isDragging()) return;
+      if (creation.current || freehand.current || pan.current || paths.isDragging() || fillGradient.isDragging() || curves.isDragging() || nodes.isDragging() || manipulation.isDragging() || dimension.isDragging() || deform.isDragging() || cut.isDragging() || builder.isDragging() || connector.isDragging() || effectsTool.isDragging() || maskBrush.isDragging() || stamp.isDragging() || paintBrush.isDragging() || textFrame.isDragging() || spacing.isDragging() || corners.isDragging() || gradientTool.isDragging()) return;
       const bounds = element.getBoundingClientRect();
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1);
       smoothZoom(event.clientX - bounds.left, event.clientY - bounds.top, Math.exp(-Math.max(-600, Math.min(600, delta)) * 0.0015));
@@ -388,7 +391,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     dispatch({ type: 'set-objects', objects: workspaceLayout.drawBehind ? insertBehind(c.base, created, c.anchors) : [...c.base, ...created] });
   }
   function down(event: PointerEvent<SVGSVGElement>) {
-    if (creation.current || freehand.current || pan.current || paths.isDragging() || curves.isDragging() || nodes.isDragging() || manipulation.isDragging()) return;
+    if (creation.current || freehand.current || pan.current || paths.isDragging() || fillGradient.isDragging() || curves.isDragging() || nodes.isDragging() || manipulation.isDragging()) return;
     // Pincel de máscara (Photoshop): Alt + botão direito arrastando ajusta tamanho/dureza; botão direito abre o seletor de pincel.
     if (event.button === 2 && paintBrush.active) { event.preventDefault(); if (paintBrush.right(point(event), event.pointerId, event.clientX, event.clientY, event.altKey)) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (event.button === 2 && maskBrush.active) { event.preventDefault(); if (maskBrush.right(point(event), event.pointerId, event.clientX, event.clientY, event.altKey)) event.currentTarget.setPointerCapture(event.pointerId); return; }
@@ -422,6 +425,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     if (connector.active) { connector.down(p, event.pointerId); event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (tool === 'smartFill') { void cutCommand('smartFill', { point: p, style: smartFillStyle({ fill, outline, outlineWidth }) }); return; }
     // Transparência: o clique só escolhe o objeto; os valores ficam na barra de propriedades (como no CorelDRAW).
+    if (tool === 'gradient') { if (fillGradient.down(event.target as Element, p, event.pointerId, idAt(event.clientX, event.clientY), event.shiftKey)) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (tool === 'transparency') { if (gradientTool.down(event.target as Element, p, event.pointerId, idAt(event.clientX, event.clientY), event.shiftKey)) event.currentTarget.setPointerCapture(event.pointerId); return; }
     if (tool === 'select') {
       manipulation.down(pickTarget(event,p),p,event.pointerId,event.shiftKey);
@@ -479,6 +483,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     if (spacing.isDragging()) { spacing.move(point(event), event.pointerId); return; }
     if (corners.isDragging()) { corners.move(point(event), event.pointerId); return; }
     if (gradientTool.isDragging()) { gradientTool.move(point(event), event.pointerId); return; }
+    if (fillGradient.isDragging()) { fillGradient.move(point(event), event.pointerId, event.shiftKey); return; }
     if (isDimension) { dimension.move(point(event), event.ctrlKey); return; }
     if (deform.isDragging()) { deform.move(point(event), event.pointerId, event); return; }
     if (paintBrush.active) { const svg = event.currentTarget, coalesced = paintBrush.isDragging() ? event.nativeEvent.getCoalescedEvents?.() : undefined; paintBrush.move(point(event), event.pointerId, coalesced?.map(e => point({ clientX: e.clientX, clientY: e.clientY, currentTarget: svg })), { x: event.clientX, y: event.clientY }, coalesced?.map(pressureOf), pressureOf(event)); return; }
@@ -508,6 +513,7 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
     if (nodes.isDragging()) { if (event.type === 'pointerup') nodes.move(point(event), event.pointerId, event.ctrlKey || event.shiftKey); nodes.stop(); }
     if (paths.isDragging() && event.type === 'pointerup') paths.move(point(event), event.pointerId, event.shiftKey || event.ctrlKey);
     paths.up(event.pointerId, event.type === 'pointercancel');
+    if (fillGradient.isDragging()) { if (event.type === 'pointerup') fillGradient.move(point(event), event.pointerId, event.shiftKey); fillGradient.up(event.pointerId); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
     if (gradientTool.isDragging()) { if (event.type === 'pointerup') gradientTool.move(point(event), event.pointerId); gradientTool.up(event.pointerId); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
     if (corners.isDragging()) { if (event.type === 'pointerup') corners.move(point(event), event.pointerId); corners.up(event.pointerId); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
     if (spacing.isDragging()) { spacing.up(event.pointerId); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); return; }
@@ -616,6 +622,8 @@ export function Canvas({rulers=false}:{rulers?:boolean}) {
         {manipulation.preview && (() => { const moved = new Set(manipulation.preview.map(p => p.id)), d = manipulation.preview.filter(o => !o.clipParent || !moved.has(o.clipParent)).map(o => o.type === 'text' ? commandsToSvg(mapCommands(localCommands(o), q => transformPoint(matrixOf(o), q))) : worldPathData(o)).join(' ');
           return <g className="live-outline" fill="none" pointerEvents="none"><path d={d} stroke="#fff" strokeWidth={3 / viewport.zoom} /><path d={d} stroke="#1e7cf2" strokeWidth={1.2 / viewport.zoom} /></g>; })()}
         {tool === 'select' && !editingObject && manipulation.selected.length > 0 && <TransformOverlay bounds={manipulation.frame.bounds} matrix={manipulation.frame.matrix} zoom={viewport.zoom} mode={manipulation.mode} pivot={manipulation.pivot} />}
+        {tool === 'gradient' && fillGradient.handles && (() => { const h = fillGradient.handles, z = viewport.zoom, node = (kind: 'start' | 'end', p: Point) => <g key={kind} data-fill-gradient-handle={kind} className="gradient-handle"><circle cx={p.x} cy={p.y} r={6 / z} fill={kind === 'start' ? 'white' : '#262935'} stroke={kind === 'start' ? '#262935' : 'white'} strokeWidth={1.5 / z} /><title>{kind === 'start' ? 'Início do degradê (arraste · Shift: 45°)' : 'Fim do degradê (arraste · Shift: 45°)'}</title></g>;
+          return <g>{fillGradient.radial && <circle cx={h.start.x} cy={h.start.y} r={Math.hypot(h.end.x - h.start.x, h.end.y - h.start.y)} fill="none" stroke="#7165e8" strokeWidth={1 / z} strokeDasharray={`${4 / z} ${3 / z}`} pointerEvents="none" />}<line x1={h.start.x} y1={h.start.y} x2={h.end.x} y2={h.end.y} stroke="#262935" strokeWidth={3 / z} pointerEvents="none" /><line x1={h.start.x} y1={h.start.y} x2={h.end.x} y2={h.end.y} stroke="white" strokeWidth={1.2 / z} pointerEvents="none" />{node('start', h.start)}{node('end', h.end)}</g>; })()}
         {tool === 'transparency' && gradientTool.handles && (() => { const h = gradientTool.handles, z = viewport.zoom, node = (kind: 'start' | 'end', p: Point, value: number) => <g key={kind} data-gradient-handle={kind} className="gradient-handle"><rect x={p.x - 6 / z} y={p.y - 6 / z} width={12 / z} height={12 / z} fill={kind === 'start' ? 'white' : '#262935'} stroke={kind === 'start' ? '#262935' : 'white'} strokeWidth={1.5 / z} /><text x={p.x + 10 / z} y={p.y - 9 / z} fontSize={11 / z} fontFamily="Segoe UI, sans-serif" fill="#262935" stroke="white" strokeWidth={3 / z} paintOrder="stroke">{Math.round(value)}%</text><title>{kind === 'start' ? 'Início do degradê (arraste)' : 'Fim do degradê (arraste)'}</title></g>;
           return <g>{h.gradient.type === 'radial' && <circle cx={h.start.x} cy={h.start.y} r={Math.hypot(h.end.x - h.start.x, h.end.y - h.start.y)} fill="none" stroke="#7165e8" strokeWidth={1 / z} strokeDasharray={`${4 / z} ${3 / z}`} pointerEvents="none" />}<line x1={h.start.x} y1={h.start.y} x2={h.end.x} y2={h.end.y} stroke="#262935" strokeWidth={3 / z} pointerEvents="none" /><line x1={h.start.x} y1={h.start.y} x2={h.end.x} y2={h.end.y} stroke="white" strokeWidth={1.2 / z} strokeDasharray={`${5 / z} ${4 / z}`} pointerEvents="none" />{node('start', h.start, h.gradient.from)}{node('end', h.end, h.gradient.to)}</g>; })()}
         {corners.handles && <g className="corner-handles">{corners.handles.map(h => <circle key={h.corner} data-corner-handle={h.corner} cx={h.x} cy={h.y} r={4.5 / viewport.zoom} strokeWidth={1.5 / viewport.zoom}><title>Arraste ao longo da borda para arredondar o canto</title></circle>)}</g>}
