@@ -41,7 +41,7 @@ function writePreferences(patch) { try { fs.writeFileSync(preferencesFile(), JSO
 
 function createWindow() {
   window = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#ffffff',
+    width: 1440, height: 900, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#0b0b0c',
     title: 'GFX Studio', icon: path.join(__dirname, 'icon.png'), autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true },
   });

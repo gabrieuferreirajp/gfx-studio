@@ -236,3 +236,46 @@ dialog .dock-close:hover,.blur-header .dock-close:hover{background:rgba(120,120,
 
 /* Modelo de cor ativo (CMYK/RGB/HSB) no seletor de cor */
 .desktop-app dialog .color-models button[aria-checked=true]:not(.primary):not(.dock-close),.desktop-app .color-models button[aria-checked=true]{background:var(--sel-bg)!important;color:var(--sel-fg)!important;box-shadow:inset 0 0 0 1px var(--sel-line);font-weight:600}
+
+/* ---------- Identidade visual "vidro escuro" (0.35): preto e prata em vidro, com brilho âmbar (cor de destaque). ---------- */
+.desktop-app,.app{
+  --blue:#b8732f;--blue-press:#9a5f24;--on-blue:#ffffff;
+  --accent:#b8732f;--accent-bg:rgba(184,115,47,.14);
+  --amber:#e7a15e;--amber-glow:rgba(231,161,94,.35);
+  --glass:rgba(250,250,252,.97);--glass-border:rgba(20,20,26,.12);
+  --shadow-pop:0 16px 44px rgba(10,10,14,.22),0 1px 0 rgba(255,255,255,.75) inset;
+}
+.desktop-app.dark,.app.dark{
+  --surface:#151517;--subtle:#1c1c1f;--workspace:#0b0b0c;
+  --border:rgba(255,255,255,.10);--hair:rgba(255,255,255,.07);
+  --text:#f4f4f6;--muted:#8e8e97;
+  --blue:#e7a15e;--blue-press:#c9823f;--on-blue:#1b1208;
+  --accent:#efb173;--accent-bg:rgba(231,161,94,.16);
+  --glass:rgba(22,22,25,.97);--glass-border:rgba(255,255,255,.12);
+  --track:rgba(255,255,255,.09);--field:rgba(255,255,255,.05);
+  --shadow-pop:0 18px 50px rgba(0,0,0,.72),0 1px 0 rgba(255,255,255,.10) inset;
+  --shadow-knob:0 1px 3px rgba(0,0,0,.7),0 0 0 .5px rgba(255,255,255,.12);
+}
+.desktop-app.dark{--sel-bg:rgba(255,255,255,.11);--sel-line:rgba(255,255,255,.26);--sel-fg:#ffffff}
+/* Botão principal: vidro preto com borda de luz (tema claro) e vidro prateado (tema escuro). */
+.desktop-app button.primary,.desktop-app .primary{background:linear-gradient(180deg,#2c2c31,#0c0c0e)!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 1px rgba(0,0,0,.6),0 4px 12px rgba(0,0,0,.18)!important}
+.desktop-app button.primary:hover:not(:disabled){background:linear-gradient(180deg,#38383e,#141417)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 1px rgba(0,0,0,.6),0 0 0 3px var(--amber-glow),0 4px 14px rgba(0,0,0,.22)!important}
+.desktop-app button.primary:active:not(:disabled){background:#0a0a0b!important}
+.desktop-app.dark button.primary,.desktop-app.dark .primary{background:linear-gradient(180deg,#fbfbfc,#c9c9d0)!important;color:#121214!important;box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.35),0 4px 16px rgba(255,255,255,.08)!important}
+.desktop-app.dark button.primary:hover:not(:disabled){background:linear-gradient(180deg,#ffffff,#d6d6dc)!important;box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.45),0 0 0 3px var(--amber-glow),0 4px 18px rgba(255,255,255,.12)!important}
+.desktop-app.dark button.primary:active:not(:disabled){background:#bdbdc4!important}
+/* Interruptores e caixas marcadas: âmbar (antes verde). */
+.desktop-app input[type=checkbox]:checked{background:linear-gradient(180deg,#f0b373,#c98240)}
+/* Menus e janelas: vidro com borda de luz no alto; o item sob o mouse ganha um brilho suave em vez do azul. */
+.desktop-menu,.desktop-app .context-menu,.desktop-app .effects-flyout,.desktop-app .palette-menu,.desktop-app .gradient-tool-popover{backdrop-filter:saturate(160%) blur(26px);-webkit-backdrop-filter:saturate(160%) blur(26px)}
+.desktop-app.dark .desktop-menu,.desktop-app.dark dialog.workspace-settings,.desktop-app.dark .paint-dialog,.desktop-app.dark .export-dialog{box-shadow:var(--shadow-pop),inset 0 0 0 1px rgba(255,255,255,.04)!important}
+.desktop-menu button:hover:not(:disabled),.desktop-menu button:focus-visible{background:var(--sel-bg)!important;color:var(--text)!important;box-shadow:inset 0 0 0 1px var(--sel-line)!important}
+.desktop-menu button:hover:not(:disabled) kbd,.desktop-menu button:focus-visible kbd,.desktop-menu button:hover:not(:disabled) svg,.desktop-menu button:focus-visible svg{color:inherit!important;opacity:1}
+.desktop-menu button[aria-checked=true] .menu-check,.desktop-menu button[aria-checked=true] .menu-icon{color:var(--accent)}
+.desktop-menu button[aria-checked=true]:hover,.desktop-menu button[aria-checked=true]:focus-visible{color:var(--text)!important}
+/* Ferramenta ativa: marca âmbar fina, como o reflexo do ícone. */
+.desktop-app .tool-button.active,.desktop-app .tool-button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--sel-line),inset 2px 0 0 var(--amber)!important}
+.desktop-app.dark .navigable-workspace{background:#1b1b1e}
+.desktop-titlebar .brand-icon{background:linear-gradient(160deg,#2a2a2f,#060607);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.effects-flyout button:hover,.context-menu button:hover:not(:disabled),.blend-menu-list button:hover,.palette-menu button:hover{background:var(--sel-bg)!important;color:var(--text)!important;box-shadow:inset 0 0 0 1px var(--sel-line)}
+.welcome-thumb-new{color:var(--accent)}
