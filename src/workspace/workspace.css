@@ -824,3 +824,4 @@ body.picking-source .canvas-viewport{cursor:copy}
 .gradient-tool-opacity{display:inline-flex;align-items:center;gap:4px}.gradient-tool-opacity input{width:50px}
 .gradient-tool-hint{color:var(--muted)}
 .workspace-settings.gradient-editor-dialog{overflow-x:hidden}.gradient-editor p.gradient-hint{white-space:normal;margin:0}
+.desktop-app .workspace-settings .gradient-preset-add,.gradient-preset-add{background:var(--subtle)!important;color:var(--text)}
