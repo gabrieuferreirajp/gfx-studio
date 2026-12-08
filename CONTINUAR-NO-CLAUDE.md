@@ -1,4 +1,4 @@
-# Continuar o GFX Studio — resumo atual (versão 0.35.0, 08/12/2026)
+# Continuar o GFX Studio — resumo atual (versão 0.35.1, 08/12/2026)
 
 Detalhe de cada versão e das rodadas antigas: `docs/HISTORICO-DE-VERSOES.md`. Regras do projeto: `CLAUDE.md`.
 
@@ -65,3 +65,4 @@ npm.cmd run dist        # gera release\GFX-Studio-Setup-<versão>.exe (apagar os
 - Ícone `public/icon.svg` agora é vetorial (antes era um PNG embutido): base preta de vidro, camadas foscas e pena de vidro com reflexo âmbar. `npm run icon` gera os .png/.ico.
 - Cores: bloco "Identidade visual vidro escuro" no fim de `src/apple.css` (âmbar `--amber #e7a15e`; botão principal em vidro preto/prata; menus com brilho suave no item). Tema escuro é o padrão de instalações novas (`layout.ts`).
 - Instalador: `scripts/build-installer-art.mjs` (barra lateral escura, faixa clara) e `build/installer.nsh` (`customWelcomePage` com tela de boas-vindas e textos da conclusão).
+- **0.35.1:** na ferramenta Forma, soltar uma ponta solta a até 8 px de outra ponta solta junta as duas (`autoJoin` em `useNodeEditing.ts`, mesmo passo do Desfazer do arraste).
