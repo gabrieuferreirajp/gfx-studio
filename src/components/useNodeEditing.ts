@@ -10,7 +10,7 @@ import { nodeToolOptions, useNodeToolOptions } from './nodeToolOptions';
 import type { NodeMode } from '../document/model';
 
 type Box = { x: number; y: number; width: number; height: number };
-type Drag = { pointerId: number; objectId: string; start: Point; path: EditablePath; original: PathGeometry; changed: boolean; started: boolean }
+type Drag = { pointerId: number; objectId: string; start: Point; path: EditablePath; last?: EditablePath; original: PathGeometry; changed: boolean; started: boolean }
   & ({ kind: 'nodes'; indexes: number[]; primary: number } | { kind: 'handle'; index: number; side: 'incoming' | 'outgoing' } | { kind: 'segment'; index: number; t: number } | { kind: 'fillet'; index: number; indexes: number[] }
   | { kind: 'box'; handle: number; mode: 'scale' | 'rotate'; indexes: number[]; box: Box; startWorld: Point });
 /** Caixa (no documento) dos nós marcados, para as 8 alças de Esticar/escalar e Girar/inclinar nós. */
@@ -58,7 +58,24 @@ export function useNodeEditing() {
     const inside = path.nodes.flatMap((n, i) => { const p = transformPoint(matrixOf(object), n); return p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2 ? [i] : []; });
     setSelectedNodes(m.additive ? [...new Set([...selectedNodes, ...inside])] : inside);
   }
-  function stop() { finishMarquee(); if (drag.current) { if (drag.current.kind === 'fillet' && drag.current.changed) setMessage('Canto arredondado. Ctrl+Z desfaz.'); drag.current = null; commitEdit(); } }
+  function stop() { finishMarquee(); if (drag.current) { const d = drag.current; if (d.kind === 'fillet' && d.changed) setMessage('Canto arredondado. Ctrl+Z desfaz.'); if (d.kind === 'nodes' && d.changed) autoJoin(d.indexes, d.last ?? path); drag.current = null; commitEdit(); } }
+  /**
+   * CorelDRAW: soltar uma ponta solta em cima de outra ponta solta junta as duas num nó só — da mesma curva, ela
+   * fecha e vira forma; de curvas diferentes do mesmo objeto, viram uma curva só. Faz parte do mesmo passo do Desfazer.
+   */
+  function autoJoin(indexes: number[], path: EditablePath) {
+    if (!object || image || indexes.length !== 1) return;
+    const a = indexes[0], isEnd = (i: number) => { const c = nodeContour(path, i); return !c.closed && c.end - c.start > 1 && (i === c.start || i === c.end - 1); };
+    if (!path.nodes[a] || !isEnd(a)) return;
+    const m = matrixOf(object), pa = transformPoint(m, path.nodes[a]), reach = 8 / viewport.zoom;
+    let best = -1, bestDistance = reach;
+    path.nodes.forEach((n, i) => { if (i === a || !isEnd(i)) return; const p = transformPoint(m, n), dist = Math.hypot(p.x - pa.x, p.y - pa.y); if (dist <= bestDistance) { best = i; bestDistance = dist; } });
+    if (best < 0) return;
+    const same = nodeContour(path, a).start === nodeContour(path, best).start, joined = joinNodes(path, a, best), geometry = joined && encodePath(joined);
+    if (!joined || !geometry) return;
+    write(object.id, geometry); setSelectedNodes([]);
+    setMessage(same ? 'Pontas juntadas: a curva fechou e virou forma. Ctrl+Z desfaz.' : 'Pontas juntadas: as duas curvas viraram uma só. Ctrl+Z desfaz.');
+  }
   useEffect(() => { stop(); }, [tool, selectedId]);
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
@@ -182,6 +199,7 @@ export function useNodeEditing() {
       next = moveNodes(moveNodes(g.path, [g.primary], delta), others, mirrored);
     }
     else { next = moveNodes(g.path, g.indexes, delta); if (g.indexes.length === 1) next = mirrorEdit(g.path, next, g.primary, null, nodeMirror.h, nodeMirror.v); }
+    g.last = next;
     const geometry = next === g.path ? g.original : encodePath(next);
     if (geometry) { write(g.objectId, geometry); g.changed = true; }
     if (g.kind === 'fillet') setSelectedNodes([]);
