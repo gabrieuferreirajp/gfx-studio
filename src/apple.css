@@ -131,7 +131,7 @@
 .desktop-app button.link-button{border:0!important;background:transparent!important;color:var(--blue);padding:0}
 
 /* ---------- Segmented (iOS) ---------- */
-.segmented,.fill-tabs,.shape-tabs,.transform-tabs,.welcome-nav .tabs,.icon-group,.pen-group{background:var(--track);border-radius:var(--r-m)!important;padding:2px;gap:2px;border:0!important;display:inline-flex;align-items:center}
+.segmented,.fill-tabs,.shape-tabs,.transform-tabs,.welcome-nav .tabs,.icon-group{background:var(--track);border-radius:var(--r-m)!important;padding:2px;gap:2px;border:0!important;display:inline-flex;align-items:center}
 .segmented button,.fill-tabs button,.shape-tabs button,.transform-tabs button{border:0!important;background:transparent!important;border-radius:7px!important;color:var(--text);padding:3px 10px;min-height:22px;box-shadow:none}
 .segmented button[aria-pressed=true],.segmented button.active,.segmented button[aria-checked=true],.fill-tabs button[aria-selected=true],.fill-tabs button.active,.shape-tabs button.active,.shape-tabs button[aria-selected=true],.transform-tabs button.active,.transform-tabs button[aria-selected=true],.transform-tabs button[aria-pressed=true]{background:var(--subtle)!important;box-shadow:0 1px 3px rgba(0,0,0,.18),0 0 0 .5px rgba(0,0,0,.05)!important;font-weight:600}
 .desktop-app.dark .segmented button[aria-pressed=true],.desktop-app.dark .segmented button.active,.desktop-app.dark .fill-tabs button.active,.desktop-app.dark .shape-tabs button.active,.desktop-app.dark .transform-tabs button.active{background:rgba(255,255,255,.2)!important}
@@ -233,3 +233,6 @@ dialog .dock-close:hover,.blur-header .dock-close:hover{background:rgba(120,120,
 .welcome-tile-wrap:hover .welcome-tile-remove,.welcome-tile-remove:focus-visible{opacity:1}
 .welcome-tile-remove:hover{color:#c62828;border-color:#c62828}
 .welcome-tab.active,.welcome-tab[aria-selected=true]{background:var(--sel-bg)!important;color:var(--sel-fg)!important}
+
+/* Modelo de cor ativo (CMYK/RGB/HSB) no seletor de cor */
+.desktop-app dialog .color-models button[aria-checked=true]:not(.primary):not(.dock-close),.desktop-app .color-models button[aria-checked=true]{background:var(--sel-bg)!important;color:var(--sel-fg)!important;box-shadow:inset 0 0 0 1px var(--sel-line);font-weight:600}
