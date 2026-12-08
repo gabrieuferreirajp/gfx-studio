@@ -1,4 +1,4 @@
-# Continuar o GFX Studio — resumo atual (versão 0.34.0, 08/12/2026)
+# Continuar o GFX Studio — resumo atual (versão 0.34.1, 08/12/2026)
 
 Detalhe de cada versão e das rodadas antigas: `docs/HISTORICO-DE-VERSOES.md`. Regras do projeto: `CLAUDE.md`.
 
@@ -59,3 +59,4 @@ npm.cmd run dist        # gera release\GFX-Studio-Setup-<versão>.exe (apagar os
 - **Ferramenta Forma, botão direito:** trecho → Excluir este trecho (`deleteSegment`), Quebrar a curva aqui; nó → Juntar/Ligar com reta (2 pontas marcadas), Fechar curva, Quebrar curva no nó.
 - **Degradê no estilo do Photoshop:** ferramenta `gradient` (tecla G, `useFillGradientTool.ts`) arrasta do início ao fim (Shift 45°), linear/radial/refletido, inverter, opacidade; `GradientEditor.tsx` com pontos de opacidade em cima e de cor embaixo (`gradientStops.ts` separa e junta); o F11 usa o mesmo editor. Ângulo e Losango do Photoshop e os losangos de ponto médio não existem (o SVG não tem esses tipos).
 - **Converter contorno em objeto (Ctrl+Shift+Q)** agora usa o motor `offsetGeometry` (`strokeRegion`): respeita pontas, cantos, tracejado e posição dentro/fora; antes usava círculos no Paper.js + `simplify`, que arredondava as pontas e afinava a forma.
+- **0.34.1:** `ringsToCommands` com uma só emenda (um canto vivo, ex.: traço com ponta redonda de um lado) fazia a forma sumir no Ctrl+Shift+Q; agora acrescenta emendas suaves. Teste em `tests/outline-shape.test.ts`.
