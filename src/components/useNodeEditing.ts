@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/EditorContext';
-import { addNodesAt, bendSegment, breakAtNodes, closestSegmentParameter, convertNode, elasticMove, filletCandidates, filletNeighbors, filletNodes, joinNodes, mirrorEdit, decodePath, encodePath, insertNode, moveHandle, moveNodes, nodeBoxMatrix, removeNodes, reverseDirection, segmentPoints, segmentToCurve, segmentToLine, segmentsToCurve, segmentsToLine, stepNode, transformNodes, type EditablePath, type PathGeometry } from '../geometry/nodeGeometry';
+import { addNodesAt, bendSegment, breakAtNodes, closeContours, closestSegmentParameter, convertNode, deleteSegment, extendToClose, nodeContour, elasticMove, filletCandidates, filletNeighbors, filletNodes, joinNodes, mirrorEdit, decodePath, encodePath, insertNode, moveHandle, moveNodes, nodeBoxMatrix, removeNodes, reverseDirection, segmentPoints, segmentToCurve, segmentToLine, segmentsToCurve, segmentsToLine, stepNode, transformNodes, type EditablePath, type PathGeometry } from '../geometry/nodeGeometry';
 import type { Point } from '../geometry/pathGeometry';
 import { inverse, matrixOf, multiply, transformPoint } from '../geometry/objectTransforms';
 import type { MenuItem } from '../workspace/ContextMenu';
@@ -207,6 +207,8 @@ export function useNodeEditing() {
     if (anchor) {
       const index = Number(anchor.getAttribute('data-node-index')), indexes = selectedNodes.includes(index) ? selectedNodes : [index];
       if (!selectedNodes.includes(index)) setSelectedNodes([index]);
+      // Juntar/ligar: duas pontas soltas marcadas (marque uma ponta, Shift+clique na outra).
+      const pair = indexes.length === 2 ? indexes as [number, number] : null;
       return [
         { label: indexes.length > 1 ? `Excluir ${indexes.length} nós` : 'Excluir nó', key: 'Delete', run: () => remove(indexes) },
         { label: 'Nó de canto (cúspide)', key: 'C', run:() => apply(indexes.reduce((p, i) => convertNode(p, i, 'corner'), path)) },
@@ -215,6 +217,11 @@ export function useNodeEditing() {
         { label: 'Para linha (trecho que chega ao nó)', key: 'Shift+L', run: () => apply(segmentsToLine(path, indexes)) },
         { label: 'Para curva (trecho que chega ao nó)', key: 'Shift+U', run: () => apply(segmentsToCurve(path, indexes)) },
         { label: 'Inverter direção', run: () => { const r = reverseDirection(path, indexes); apply(r.path, indexes.map(i => r.map[i])); } },
+        // Juntar e quebrar (CorelDRAW: Unir dois nós, Estender curva para fechar, Quebrar curva).
+        { label: 'Juntar os 2 nós (viram um só)', key: 'Shift+J', disabled: !pair || !joinNodes(path, pair[0], pair[1]), run: () => { const r = pair && joinNodes(path, pair[0], pair[1]); if (r) { apply(r, []); setMessage('Nós juntados. Ctrl+Z desfaz.'); } } },
+        { label: 'Ligar os 2 nós com uma reta', disabled: !pair || !extendToClose(path, pair[0], pair[1]), run: () => { const r = pair && extendToClose(path, pair[0], pair[1]); if (r) { apply(r, []); setMessage('Pontas ligadas com uma reta. Ctrl+Z desfaz.'); } } },
+        { label: 'Fechar curva', disabled: !indexes.some(i => { const c = nodeContour(path, i); return !c.closed && c.end - c.start > 2; }), run: () => apply(closeContours(path, indexes)) },
+        { label: 'Quebrar curva no nó', key: 'Shift+B', run: () => { apply(breakAtNodes(path, indexes), []); setMessage('Curva quebrada no nó. Arraste o nó para separar as pontas. Ctrl+Z desfaz.'); } },
       ];
     }
     if (!segment) return null;
@@ -224,6 +231,8 @@ export function useNodeEditing() {
       { label: 'Para curva (curvar o trecho)', disabled: s.curved, run: () => apply(segmentToCurve(path, index)) },
       { label: 'Para linha', disabled: !s.curved, run: () => apply(segmentToLine(path, index)) },
       { label: 'Adicionar nó aqui', key: 'Duplo clique', run: () => apply(insertNode(path, index, closestSegmentParameter(path, index, toLocal(world))), [index + 1]) },
+      { label: 'Quebrar a curva aqui', run: () => { const t = closestSegmentParameter(path, index, toLocal(world)), withNode = insertNode(path, index, t); apply(breakAtNodes(withNode, [index + 1]), []); setMessage('Curva quebrada no ponto clicado. Ctrl+Z desfaz.'); } },
+      { label: 'Excluir este trecho (apagar a linha)', run: () => { const r = deleteSegment(path, index); if (r) { apply(r, []); setMessage('Trecho excluído; os nós ficaram. Para juntar de novo: marque as 2 pontas e use Juntar ou Ligar com reta. Ctrl+Z desfaz.'); } else remove(path.nodes.map((_, i) => i)); } },
     ];
   }
   // Pontos de arredondar: sobre o lado de saída de cada canto entre dois lados retos, perto do nó (como no retângulo).

@@ -307,6 +307,19 @@ export function breakAtNodes(path: EditablePath, indexes: number[]): EditablePat
   }
   return result;
 }
+/**
+ * Excluir trecho (CorelDRAW: Excluir segmento): apaga só a linha entre o nó `index` e o seguinte; os nós ficam.
+ * Contorno fechado vira aberto (começa depois do trecho); aberto vira dois. Ponta solta sem trecho some.
+ */
+export function deleteSegment(path: EditablePath, index: number): EditablePath | null {
+  if (!segmentPoints(path, index)) return null;
+  const parts = partsOf(path), cs = contoursOf(path), k = cs.findIndex(c => index >= c.start && index < c.end);
+  const c = cs[k], local = index - c.start, nodes = parts[k].nodes;
+  const open = (list: EditableNode[]) => { if (list.length) { delete list[0].incoming; delete list[list.length - 1].outgoing; } return { nodes: list, closed: false }; };
+  const pieces = c.closed ? [open([...nodes.slice(local + 1), ...nodes.slice(0, local + 1)])] : [open(nodes.slice(0, local + 1)), open(nodes.slice(local + 1))];
+  const next = [...parts.slice(0, k), ...pieces.filter(p => p.nodes.length > 1), ...parts.slice(k + 1)];
+  return next.some(p => p.nodes.length > 1) ? fromContours(next) : null;
+}
 const shifted = (h: Point | undefined, from: Point, to: Point) => h && { x: h.x + to.x - from.x, y: h.y + to.y - from.y };
 const reversed = (nodes: EditableNode[]) => nodes.slice().reverse().map(n => { const r: EditableNode = { ...n, incoming: n.outgoing, outgoing: n.incoming }; if (!r.incoming) delete r.incoming; if (!r.outgoing) delete r.outgoing; return r; });
 /**
