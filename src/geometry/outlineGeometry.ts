@@ -1,56 +1,74 @@
-import paper from 'paper';
 import type { PathCommand, VectorObject } from '../document/model.ts';
 import { mapCommands } from './pathGeometry.ts';
 import { normalizeCommands } from './compoundPaths.ts';
 import { parseProject } from '../document/persistence.ts';
 import { worldCommands } from './worldGeometry.ts';
-import { flatten } from '../io/exporters.ts';
-import { resultCommands, type BooleanResult } from './booleanGeometry.ts';
+import type { BooleanResult } from './booleanGeometry.ts';
 import { hasOutline, outlineSelectionError } from './outlineSelection.ts';
+import { commandsRegion, fillRegion, flattenWithCorners, offsetRegion, offsetTolerances, ringsToCommands, strokeRegion, type Line, type Ring } from './offsetGeometry.ts';
+import { strokePlacement } from '../document/paint.ts';
+
+const reversed = (r: Ring): Ring => ({ pts: [...r.pts].reverse(), sharp: [...r.sharp].reverse() });
+/** A menos B (B entra com o enrolamento invertido). */
+const minus = (a: Ring[], b: Ring[]) => fillRegion([...a, ...b.map(reversed)], 'positive');
+
+/** Tracejado do contorno: cada traço vira uma linha aberta própria (com as pontas escolhidas), como no SVG. */
+export function dashLines(lines: Line[], pattern: number[]): Line[] {
+  const total = pattern.reduce((s, v) => s + v, 0);
+  if (!pattern.length || total <= 0 || pattern.some(v => !(v >= 0))) return lines;
+  const out: Line[] = [];
+  for (const l of lines) {
+    const pts = l.closed ? [...l.pts, l.pts[0]] : l.pts, sharp = l.closed ? [...l.sharp, l.sharp[0]] : l.sharp;
+    let k = 0, left = pattern[0], on = true, cur: Line | null = { pts: [pts[0]], sharp: [false], closed: false };
+    for (let i = 1; i < pts.length; i++) {
+      let a = pts[i - 1]; const b = pts[i];
+      let seg = Math.hypot(b.x - a.x, b.y - a.y);
+      while (seg > left) {
+        const t = left / seg, p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        if (on && cur) { cur.pts.push(p); cur.sharp.push(false); if (cur.pts.length > 1) out.push(cur); cur = null; }
+        else cur = { pts: [p], sharp: [false], closed: false };
+        on = !on; seg -= left; a = p; k = (k + 1) % pattern.length; left = pattern[k];
+        if (out.length > 20000) throw new Error('Tracejado com traços demais para converter.');
+      }
+      left -= seg;
+      if (on && cur) { cur.pts.push(b); cur.sharp.push(sharp[i]); }
+    }
+    if (on && cur && cur.pts.length > 1) out.push(cur);
+  }
+  return out;
+}
 
 /**
- * Converter contorno em objeto: a área do traço (pontas e junções arredondadas, como o desenho na tela)
- * vira um caminho preenchido com a cor do contorno. O objeto original mantém o preenchimento, sem contorno.
+ * Converter contorno em objeto (Ctrl+Shift+Q): a área exata do traço como ele aparece na tela vira um caminho
+ * preenchido com a cor do contorno — mesmas pontas (reta, redonda, quadrada), mesmos cantos (esquadria, redondo,
+ * chanfrado), tracejado e posição (centro, dentro, fora). O objeto original mantém o preenchimento, sem contorno.
  */
 export function performOutline(objects: VectorObject[], ids: string[]): BooleanResult {
   const error = outlineSelectionError(objects, ids); if (error) throw new Error(error);
-  const scope = new paper.PaperScope(); scope.setup(new scope.Size(1, 1));
   const replaced = new Map<string, VectorObject[]>();
-  try {
-    for (const o of objects.filter(o => ids.includes(o.id) && hasOutline(o))) {
-      const contours = flatten(worldCommands(o)), box = normalizeCommands(worldCommands(o));
-      const radius = o.strokeWidth! / 2, scale = 1000 / (Math.max(box.width, box.height) + 2 * radius);
-      const local = (p: { x: number; y: number }) => new scope.Point((p.x - box.x + radius) * scale, (p.y - box.y + radius) * scale);
-      const r = radius * scale;
-      let shapes: paper.PathItem[] = [];
-      for (const contour of contours) {
-        const points = contour.points.map(local).filter((p, i, all) => i === 0 || p.getDistance(all[i - 1]) > 1e-6);
-        if (contour.closed && points.length > 1 && points[0].getDistance(points.at(-1)!) > 1e-6) points.push(points[0]);
-        for (let i = 0; i < points.length; i++) {
-          const a = points[i], b = points[i + 1];
-          if (b) { const n = b.subtract(a).normalize(r).rotate(90, new scope.Point(0, 0)); shapes.push(new scope.Path({ segments: [a.add(n), b.add(n), b.subtract(n), a.subtract(n)], closed: true, insert: false })); }
-          // Junção arredondada em todo vértice: sem ela, mesmo ângulos pequenos deixam frestas finas no traço.
-          shapes.push(new scope.Path.Circle({ center: a, radius: r, insert: false }));
-        }
-      }
-      if (shapes.length > 8000) throw new Error('Contorno complexo demais para converter. Simplifique a curva.');
-      if (!shapes.length) continue;
-      while (shapes.length > 1) { const next: paper.PathItem[] = []; for (let i = 0; i < shapes.length; i += 2) next.push(shapes[i + 1] ? shapes[i].unite(shapes[i + 1], { insert: false }) : shapes[i]); shapes = next; }
-      const result = shapes[0];
-      result.reorient(false, true);
-      for (const child of (result instanceof scope.CompoundPath ? result.children : [result]) as paper.Path[]) if (child.segments.length > 40) child.simplify(0.2);
-      const commands: PathCommand[] = resultCommands(result);
-      if (!commands.length) continue;
-      if (commands.length > 10000) throw new Error('Resultado excede o limite de 10.000 comandos.');
-      const world = mapCommands(commands, p => ({ x: p.x / scale + box.x - radius, y: p.y / scale + box.y - radius }));
-      const worldBox = normalizeCommands(world), storage = Math.min(1, 9000 / Math.max(worldBox.width, worldBox.height));
-      const geometry = normalizeCommands(mapCommands(world, p => ({ x: (p.x - worldBox.x) * storage, y: (p.y - worldBox.y) * storage })));
-      const outline: VectorObject = { id: crypto.randomUUID(), type: 'path', name: 'Contorno', ...geometry, fill: o.stroke!, fillRule: 'nonzero', stroke: 'none', strokeWidth: 0, transform: [1 / storage, 0, 0, 1 / storage, worldBox.x, worldBox.y], ...(o.groupPath ? { groupPath: o.groupPath } : {}), ...(o.clipParent ? { clipParent: o.clipParent } : {}) };
-      replaced.set(o.id, o.fill !== 'none' || objects.some(c => c.clipParent === o.id) ? [{ ...o, stroke: 'none', strokeWidth: 0 }, outline] : [outline]);
+  for (const o of objects.filter(o => ids.includes(o.id) && hasOutline(o))) {
+    const commands = worldCommands(o), w = o.strokeWidth!, r = w / 2, tol = offsetTolerances(r);
+    const join = o.strokeJoin ?? 'miter', cap = o.strokeCap ?? 'butt', place = strokePlacement(o);
+    let rings: Ring[];
+    if (place === 'center') {
+      let lines = flattenWithCorners(commands, tol.flat);
+      if (o.strokeDash?.length) lines = dashLines(lines, o.strokeDash.map(v => v * Math.max(w, 0.5)));
+      rings = strokeRegion(lines, r, join, cap, tol.flat);
+    } else {
+      // Dentro/fora (formas fechadas): o traço inteiro de um lado só da borda.
+      const fill = commandsRegion(commands, o.fillRule === 'evenodd' ? 'evenodd' : 'nonzero', tol.flat);
+      rings = place === 'outside' ? minus(offsetRegion(fill, w, join, tol.flat), fill) : minus(fill, offsetRegion(fill, -w, join, tol.flat));
     }
-    if (!replaced.size) throw new Error('Nenhum contorno pôde ser convertido.');
-    const output = objects.flatMap(o => replaced.get(o.id) ?? [o]);
-    parseProject(JSON.stringify({ version: 1, id: 'outline-validation', name: 'Contorno', artboard: { width: 1, height: 1 }, objects: output }));
-    return { objects: output, resultId: [...replaced.values()][0].at(-1)!.id };
-  } finally { scope.project.remove(); }
+    const world: PathCommand[] = ringsToCommands(rings, tol.fit);
+    if (!world.length) continue;
+    if (world.length > 10000) throw new Error('Resultado excede o limite de 10.000 comandos. Simplifique a curva.');
+    const worldBox = normalizeCommands(world), storage = Math.min(1, 9000 / Math.max(worldBox.width, worldBox.height));
+    const geometry = normalizeCommands(mapCommands(world, p => ({ x: (p.x - worldBox.x) * storage, y: (p.y - worldBox.y) * storage })));
+    const outline: VectorObject = { id: crypto.randomUUID(), type: 'path', name: 'Contorno', ...geometry, fill: o.stroke!, ...(o.strokeCmyk ? { fillCmyk: o.strokeCmyk } : {}), ...(o.strokeSpot ? { fillSpot: o.strokeSpot } : {}), fillRule: 'nonzero', stroke: 'none', strokeWidth: 0, transform: [1 / storage, 0, 0, 1 / storage, worldBox.x, worldBox.y], ...(o.groupPath ? { groupPath: o.groupPath } : {}), ...(o.clipParent ? { clipParent: o.clipParent } : {}) };
+    replaced.set(o.id, o.fill !== 'none' || objects.some(c => c.clipParent === o.id) ? [{ ...o, stroke: 'none', strokeWidth: 0 }, outline] : [outline]);
+  }
+  if (!replaced.size) throw new Error('Nenhum contorno pôde ser convertido.');
+  const output = objects.flatMap(o => replaced.get(o.id) ?? [o]);
+  parseProject(JSON.stringify({ version: 1, id: 'outline-validation', name: 'Contorno', artboard: { width: 1, height: 1 }, objects: output }));
+  return { objects: output, resultId: [...replaced.values()][0].at(-1)!.id };
 }
