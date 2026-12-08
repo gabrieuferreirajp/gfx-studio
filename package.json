@@ -4,7 +4,7 @@
   "description": "Editor gráfico vetorial offline",
   "author": "GFX Studio",
   "private": true,
-  "version": "0.34.1",
+  "version": "0.35.0",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
