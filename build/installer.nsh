@@ -8,11 +8,7 @@
 ; de conclusão. As imagens (vidro escuro, brilho âmbar) vêm de scripts/build-installer-art.mjs.
 !macro customWelcomePage
   !define MUI_WELCOMEPAGE_TITLE "Bem-vindo ao GFX Studio ${VERSION}"
-  !define MUI_WELCOMEPAGE_TEXT "Editor vetorial para o dia a dia: desenho, curvas, degradês, arquivos CDR e PDF, corte e impressão.$$
-$$
-Se uma versão anterior estiver instalada, ela será atualizada e seus desenhos e preferências continuam onde estão.$$
-$$
-Clique em Avançar para continuar."
+  !define MUI_WELCOMEPAGE_TEXT "Editor vetorial para o dia a dia: desenho, curvas, degradês, arquivos CDR e PDF, corte e impressão.$\r$\n$\r$\nSe uma versão anterior estiver instalada, ela será atualizada e seus desenhos e preferências continuam onde estão.$\r$\n$\r$\nClique em Avançar para continuar."
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 !ifndef BUILD_UNINSTALLER
