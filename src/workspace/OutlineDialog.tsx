@@ -86,7 +86,7 @@ export function OutlineDialog({ close }: { close: () => void }) {
           <div className="pen-row"><span>Cor:</span><span className="pen-control">
             <button type="button" className="pen-color" aria-haspopup="dialog" aria-expanded={picker} aria-label={`Cor do contorno: ${none ? 'nenhuma' : color.toUpperCase()}`} onClick={() => setPicker(v => !v)}><span className={`pen-swatch ${none ? 'is-none' : ''}`} style={none ? undefined : { background: color }} />▾</button>
             <label className="settings-check"><input type="checkbox" checked={none} onChange={e => { setNone(e.target.checked); if (!e.target.checked && !pen.strokeWidth) set({ strokeWidth: 0.2 * 96 / 25.4 }); }} />Sem contorno</label></span></div>
-          {picker && <div className="pen-picker"><ColorPicker value={color} cmyk={cmyk} onChange={(c, k) => { setColor(c); setCmyk(k); if (none) { setNone(false); if (!pen.strokeWidth) set({ strokeWidth: 0.2 * 96 / 25.4 }); } }} label="Cor do contorno" /></div>}
+          {picker && <div className="pen-picker"><ColorPicker value={color} cmyk={cmyk} trackCmyk onChange={(c, k) => { setColor(c); setCmyk(k); if (none) { setNone(false); if (!pen.strokeWidth) set({ strokeWidth: 0.2 * 96 / 25.4 }); } }} label="Cor do contorno" /></div>}
           <div className="pen-row"><span>Largura:</span><span className="pen-control">
             <input type="number" list="outline-widths" min={0} step={unit === 'px' || unit === 'pt' ? 0.1 : 0.05} value={width} aria-label={`Largura do contorno (${widthUnits[unit][0]})`} onChange={e => setWidth(Number(e.target.value))} />
             <datalist id="outline-widths">{outlinePresets.map(([, mm]) => <option key={mm} value={Number((mm * 96 / 25.4 / scale).toFixed(3))} />)}</datalist>

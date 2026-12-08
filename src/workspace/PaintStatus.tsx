@@ -2,7 +2,7 @@ import { PaintBucket, PenTool } from 'lucide-react';
 import { useEditor } from '../state/EditorContext';
 import { paintTargets } from '../document/paint';
 import { MM_PER_PX } from '../document/units';
-import { cmykLabel } from './ColorPicker';
+import { colorLabel } from './ColorPicker';
 import { activeCmyk } from './palettes';
 import { GradientSwatch } from './FillDialog';
 
@@ -13,8 +13,8 @@ export function PaintStatus({ editFill, editOutline }: { editFill: () => void; e
   const fillColor = o ? o.fill : fill, gradient = o?.fillGradient;
   const stroke = o ? (o.stroke && o.stroke !== 'none' && (o.strokeWidth ?? 0) > 0 ? o.stroke : 'none') : outline;
   const width = o ? o.strokeWidth ?? 0 : outlineWidth;
-  const fillText = gradient ? `Degradê ${gradient.type === 'linear' ? 'linear' : 'elíptico'}` : fillColor === 'none' ? 'Nenhum' : cmykLabel(fillColor, o ? activeCmyk(o.fillCmyk, o.fill) : undefined);
-  const strokeText = stroke === 'none' ? 'Nenhum' : `${cmykLabel(stroke, o ? activeCmyk(o.strokeCmyk, o.stroke) : undefined)}  ${(width * MM_PER_PX).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} mm`;
+  const fillText = gradient ? `Degradê ${gradient.type === 'linear' ? 'linear' : 'elíptico'}` : fillColor === 'none' ? 'Nenhum' : colorLabel(fillColor, o ? activeCmyk(o.fillCmyk, o.fill) : undefined);
+  const strokeText = stroke === 'none' ? 'Nenhum' : `${colorLabel(stroke, o ? activeCmyk(o.strokeCmyk, o.stroke) : undefined)}  ${(width * MM_PER_PX).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} mm`;
   const scope = o ? '' : ' (padrão para novos objetos)';
   return <div className="paint-status">
     <button type="button" className="paint-indicator" onClick={editFill} title={`Preenchimento${scope}: ${fillText}${!gradient && fillColor !== 'none' ? ` · ${fillColor.toUpperCase()}` : ''} — clique para editar (F11)`} aria-label={`Preenchimento: ${fillText}. Editar preenchimento`}>

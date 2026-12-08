@@ -17,26 +17,38 @@ export function hsvToHex({ h, s, v }: Hsv) {
 }
 /** Nome da cor como na barra de status do CorelDRAW. */
 export const cmykLabel = (hex: string, exact?: [number, number, number, number]) => { const [c, m, y, k] = exact ?? hexToCmyk(hex); return `C:${c} M:${m} Y:${y} K:${k}`; };
+/** Nome da cor no modelo dela (CorelDRAW): com CMYK guardado, os percentuais; sem, os valores RGB. */
+export const colorLabel = (hex: string, exact?: [number, number, number, number]) => { if (exact) return cmykLabel(hex, exact); const [r, g, b] = channels(hex); return `R:${r} G:${g} B:${b}`; };
 const MODEL_KEY = 'vectorstudio.colorModel';
 function storedModel(): ColorModel { try { const v = localStorage.getItem(MODEL_KEY); return v === 'rgb' || v === 'hsb' ? v : 'cmyk'; } catch { return 'cmyk'; } }
 
-/** Seletor de cor do CorelDRAW: visualizador (saturação × brilho e faixa de matiz) e valores CMYK, RGB ou HSB. */
-export function ColorPicker({ value, onChange, label = 'Cor', cmyk: exact }: { value: string; onChange: (hex: string, cmyk?: Cmyk) => void; label?: string; cmyk?: Cmyk }) {
-  const [model, setModelState] = useState<ColorModel>(storedModel);
+/**
+ * Seletor de cor do CorelDRAW: visualizador (saturação × brilho e faixa de matiz) e valores CMYK, RGB ou HSB.
+ * Com `trackCmyk`, o modelo faz parte da cor: abre no modelo dela, e trocar CMYK ↔ RGB converte a cor (no CMYK os percentuais vão junto).
+ */
+export function ColorPicker({ value, onChange, label = 'Cor', cmyk: exact, trackCmyk = false }: { value: string; onChange: (hex: string, cmyk?: Cmyk) => void; label?: string; cmyk?: Cmyk; trackCmyk?: boolean }) {
+  const [model, setModelState] = useState<ColorModel>(() => { const stored = storedModel(); return !trackCmyk ? stored : activeCmyk(exact, value) ? 'cmyk' : stored === 'hsb' ? 'hsb' : 'rgb'; });
   const [hsv, setHsv] = useState(() => hexToHsv(value));
   const [hexText, setHexText] = useState(value.toUpperCase());
   const square = useRef<HTMLDivElement>(null), strip = useRef<HTMLDivElement>(null), lastCmyk = useRef<Cmyk | null>(null);
   /** Avisa a cor; no modo CMYK, junto com os percentuais exatos. */
-  const emit = (hex: string) => { const c = model === 'cmyk' && lastCmyk.current && cmykToHex(...lastCmyk.current) === hex ? lastCmyk.current : undefined; lastCmyk.current = null; onChange(hex, c); };
+  const emit = (hex: string) => { const c = model === 'cmyk' && lastCmyk.current && cmykToHex(...lastCmyk.current) === hex ? lastCmyk.current : undefined; lastCmyk.current = null; out(hex, c); };
+  /** No modelo CMYK (com `trackCmyk`), toda cor escolhida vira percentuais inteiros, como no CorelDRAW. */
+  const out = (hex: string, c?: Cmyk, m = model) => { if (trackCmyk && m === 'cmyk') { const k = c ?? hexToCmyk(hex); onChange(cmykToHex(...k), k); } else onChange(hex, c); };
   // Mantém a matiz ao passar por cinzas (saturação ou brilho zero), como no CorelDRAW.
   useEffect(() => { setHexText(value.toUpperCase()); setHsv(h => { if (hsvToHex(h) === value.toLowerCase()) return h; const next = hexToHsv(value); return next.s === 0 || next.v === 0 ? { ...next, h: h.h } : next; }); }, [value]);
-  const setModel = (m: ColorModel) => { setModelState(m); try { localStorage.setItem(MODEL_KEY, m); } catch { /* preferências indisponíveis */ } };
-  const apply = (next: Hsv) => { setHsv(next); onChange(hsvToHex(next)); };
+  const setModel = (m: ColorModel) => {
+    if (m === model) return;
+    setModelState(m); try { localStorage.setItem(MODEL_KEY, m); } catch { /* preferências indisponíveis */ }
+    // Trocar o modelo converte a cor: para CMYK, ganha os percentuais; para RGB/HSB, deixa de ser CMYK.
+    if (trackCmyk) out(value, m === 'cmyk' ? activeCmyk(exact, value) : undefined, m);
+  };
+  const apply = (next: Hsv) => { setHsv(next); out(hsvToHex(next)); };
   function drag(event: ReactPointerEvent<HTMLDivElement>, target: 'square' | 'strip') {
     const element = (target === 'square' ? square : strip).current!;
     const move = (x: number, y: number) => {
       const r = element.getBoundingClientRect(), u = Math.max(0, Math.min(1, (x - r.left) / r.width)), w = Math.max(0, Math.min(1, (y - r.top) / r.height));
-      setHsv(h => { const next = target === 'square' ? { ...h, s: u, v: 1 - w } : { ...h, h: w * 359.99 }; onChange(hsvToHex(next)); return next; });
+      setHsv(h => { const next = target === 'square' ? { ...h, s: u, v: 1 - w } : { ...h, h: w * 359.99 }; out(hsvToHex(next)); return next; });
     };
     element.setPointerCapture(event.pointerId); move(event.clientX, event.clientY);
     const onMove = (e: PointerEvent) => move(e.clientX, e.clientY), onUp = () => { element.removeEventListener('pointermove', onMove); element.removeEventListener('pointerup', onUp); };
@@ -62,7 +74,7 @@ export function ColorPicker({ value, onChange, label = 'Cor', cmyk: exact }: { v
     <div className="color-values">
       <div className="color-models" role="radiogroup" aria-label="Modelo de cor">{(['cmyk', 'rgb', 'hsb'] as const).map(m => <button type="button" key={m} role="radio" aria-checked={model === m} className={model === m ? 'active' : ''} onClick={() => setModel(m)}>{m.toUpperCase()}</button>)}</div>
       {fields.map(([name, current, max, build]) => <label key={name} className="color-channel"><span>{name}</span><input type="range" min={0} max={max} value={current} aria-label={`${name} (${model.toUpperCase()})`} onChange={e => emit(build(Number(e.target.value)))} /><input type="number" min={0} max={max} value={current} aria-label={`${name} valor`} onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) emit(build(Math.max(0, Math.min(max, v)))); }} /></label>)}
-      <label className="color-channel color-hex"><span>Hex</span><input value={hexText} aria-label="Cor hexadecimal" spellCheck={false} maxLength={7} onChange={e => { const t = e.target.value.trim(); setHexText(t.toUpperCase()); const hex = (t.startsWith('#') ? t : '#' + t).toLowerCase(); if (/^#[0-9a-f]{6}$/.test(hex)) onChange(hex); }} /></label>
+      <label className="color-channel color-hex"><span>Hex</span><input value={hexText} aria-label="Cor hexadecimal" spellCheck={false} maxLength={7} onChange={e => { const t = e.target.value.trim(); setHexText(t.toUpperCase()); const hex = (t.startsWith('#') ? t : '#' + t).toLowerCase(); if (/^#[0-9a-f]{6}$/.test(hex)) out(hex); }} /></label>
     </div>
   </div>;
 }
