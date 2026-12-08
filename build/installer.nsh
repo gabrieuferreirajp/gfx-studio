@@ -4,6 +4,22 @@
 !define GFX_THUMB_CLSID "{361a5dd4-1f6c-4336-9e32-cd4d9f01174c}"
 !define GFX_THUMB_IID "{e357fccd-a995-4576-b01f-234630154e96}"
 
+; Identidade visual do instalador: tela de boas-vindas própria (o modelo do electron-builder não tem) e textos
+; de conclusão. As imagens (vidro escuro, brilho âmbar) vêm de scripts/build-installer-art.mjs.
+!macro customWelcomePage
+  !define MUI_WELCOMEPAGE_TITLE "Bem-vindo ao GFX Studio ${VERSION}"
+  !define MUI_WELCOMEPAGE_TEXT "Editor vetorial para o dia a dia: desenho, curvas, degradês, arquivos CDR e PDF, corte e impressão.$$
+$$
+Se uma versão anterior estiver instalada, ela será atualizada e seus desenhos e preferências continuam onde estão.$$
+$$
+Clique em Avançar para continuar."
+  !insertmacro MUI_PAGE_WELCOME
+!macroend
+!ifndef BUILD_UNINSTALLER
+  !define MUI_FINISHPAGE_TITLE "GFX Studio pronto para usar"
+  !define MUI_FINISHPAGE_TEXT "A instalação terminou. O atalho está na Área de Trabalho e no menu Iniciar."
+!endif
+
 !macro customInstall
   ${WordReplace} "$INSTDIR\resources\thumbs\GfxThumbnail.dll" "\" "/" "+" $R0
   WriteRegStr SHCTX "Software\Classes\CLSID\${GFX_THUMB_CLSID}" "" "GFX Studio - miniaturas"
