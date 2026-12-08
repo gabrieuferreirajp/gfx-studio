@@ -1,4 +1,4 @@
-# Continuar o GFX Studio — resumo atual (versão 0.35.1, 08/12/2026)
+# Continuar o GFX Studio — resumo atual (versão 0.36.0, 08/12/2026)
 
 Detalhe de cada versão e das rodadas antigas: `docs/HISTORICO-DE-VERSOES.md`. Regras do projeto: `CLAUDE.md`.
 
@@ -66,3 +66,8 @@ npm.cmd run dist        # gera release\GFX-Studio-Setup-<versão>.exe (apagar os
 - Cores: bloco "Identidade visual vidro escuro" no fim de `src/apple.css` (âmbar `--amber #e7a15e`; botão principal em vidro preto/prata; menus com brilho suave no item). Tema escuro é o padrão de instalações novas (`layout.ts`).
 - Instalador: `scripts/build-installer-art.mjs` (barra lateral escura, faixa clara) e `build/installer.nsh` (`customWelcomePage` com tela de boas-vindas e textos da conclusão).
 - **0.35.1:** na ferramenta Forma, soltar uma ponta solta a até 8 px de outra ponta solta junta as duas (`autoJoin` em `useNodeEditing.ts`, mesmo passo do Desfazer do arraste).
+
+## Versão 0.36.0 (08/12/2026)
+- Ícone: só a pena de vidro, inclinada 45° e ocupando o quadro (`public/icon.svg`); a base escura e as camadas saíram porque o ícone ficava pequeno e confuso na barra de tarefas.
+- Apresentação em PDF: `docs/GFX-Studio-Apresentacao.pdf`. Para refazer (com `npm run dev` aberto na porta 5174): `node scripts/presentation/demo-art.ts <clip.txt>`, `npx electron scripts/presentation/capture.cjs <pasta> <clip.txt>` e `npx electron scripts/presentation/build-pdf.cjs <pasta> docs\GFX-Studio-Apresentacao.pdf`.
+- `npm run lint` (eslint .) acusa milhares de erros vindos de `.claude/worktrees`; o código do programa (`npx eslint src electron scripts`) está limpo.
