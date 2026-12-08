@@ -1,4 +1,4 @@
-# Continuar o GFX Studio — resumo atual (versão 0.29.4, 30/11/2026)
+# Continuar o GFX Studio — resumo atual (versão 0.34.0, 08/12/2026)
 
 Detalhe de cada versão e das rodadas antigas: `docs/HISTORICO-DE-VERSOES.md`. Regras do projeto: `CLAUDE.md`.
 
@@ -51,3 +51,11 @@ npm.cmd run dist        # gera release\GFX-Studio-Setup-<versão>.exe (apagar os
 - **Recuperação só após fechamento inesperado:** `electron/main.cjs` cria `em-uso.lock` na pasta de dados ao abrir e apaga ao sair (`will-quit`); se ele já existe ao abrir, `previousCrash` é verdadeiro e o `RecoveryDialog` abre sozinho. Arquivo › Recuperar documentos… abre quando o usuário quiser. Recentes da tela de boas-vindas têm um x (`forgetRecent`). Itens selecionados usam as cores `--sel-bg/--sel-line/--sel-fg` (tom sobre tom) no fim de `src/apple.css`.
 - **Miniaturas no Explorador** (`build/thumbs/GfxThumbnail.cs`, registrado por `build/installer.nsh`; compilar com `node scripts/build-thumbnail.mjs` antes do `dist`): `.gfxs`/`.vectorstudio` pela prévia JPEG no início do JSON; `.cdr` (X4 em diante, ZIP) pela `previews/thumbnail.png` que o CorelDRAW grava. A chave do usuário em `SystemFileAssociations\.cdr` passa na frente da miniatura do TraceDraw (registrada na máquina). CDR antigo (RIFF, antes do X4) ainda sem miniatura.
 - **.cdr abre no GFX Studio pelo duplo clique** (associação `cdr` em `package.json` › `fileAssociations`; o instalador guarda a associação anterior e a devolve ao desinstalar). Arquivo que não é projeto chega do Windows sem `content` em `vs:open-file` e a janela abre pelo mesmo caminho do Abrir recente (`useProjectFiles.ts`).
+
+## Versão 0.34.0 (08/12/2026)
+- **Cores RGB/CMYK:** cor sem `fillCmyk`/`strokeCmyk` é RGB e aparece como `R:G:B` na barra de status (`colorLabel` em `ColorPicker.tsx`); com `trackCmyk` (F11 e F12) a caixa abre no modelo da cor e trocar CMYK↔RGB converte a cor.
+- **F12 desorganizado** era a classe `.pen-group` dentro da regra de controles segmentados do `apple.css` (virava uma linha só). Removida dali.
+- **Exportar** (`ExportDialog.tsx`): prévia ao vivo feita pelo mesmo código da exportação, zoom/arrastar, largura/altura em px ligadas à resolução, tamanho do arquivo, escala de cinza (`rasterize(..., grayscale)`).
+- **Ferramenta Forma, botão direito:** trecho → Excluir este trecho (`deleteSegment`), Quebrar a curva aqui; nó → Juntar/Ligar com reta (2 pontas marcadas), Fechar curva, Quebrar curva no nó.
+- **Degradê no estilo do Photoshop:** ferramenta `gradient` (tecla G, `useFillGradientTool.ts`) arrasta do início ao fim (Shift 45°), linear/radial/refletido, inverter, opacidade; `GradientEditor.tsx` com pontos de opacidade em cima e de cor embaixo (`gradientStops.ts` separa e junta); o F11 usa o mesmo editor. Ângulo e Losango do Photoshop e os losangos de ponto médio não existem (o SVG não tem esses tipos).
+- **Converter contorno em objeto (Ctrl+Shift+Q)** agora usa o motor `offsetGeometry` (`strokeRegion`): respeita pontas, cantos, tracejado e posição dentro/fora; antes usava círculos no Paper.js + `simplify`, que arredondava as pontas e afinava a forma.
