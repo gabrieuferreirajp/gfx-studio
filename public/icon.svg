@@ -1,74 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- GFX Studio — ícone "vidro escuro": base preta com borda de luz, camadas foscas e a pena de vetor em vidro, com reflexo âmbar. -->
+  <!-- GFX Studio — ícone: só a pena de vetor em vidro fosco (identidade "vidro escuro"), com fumaça escura,
+       reflexos âmbar e borda de luz. Ocupa quase todo o quadro para ficar legível na barra de tarefas. -->
   <defs>
-    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#202023"/><stop offset="0.55" stop-color="#0c0c0e"/><stop offset="1" stop-color="#050506"/>
+    <path id="nib" d="M256 20 C269 20 280 28 286 40 L404 252 C418 278 417 310 401 334 L338 448 C325 472 304 490 277 490 L235 490 C208 490 187 472 174 448 L111 334 C95 310 94 278 108 252 L226 40 C232 28 243 20 256 20 Z"/>
+    <clipPath id="clip"><use href="#nib"/></clipPath>
+    <linearGradient id="glass" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#d9d9df"/><stop offset="1" stop-color="#8d8d97"/>
     </linearGradient>
-    <linearGradient id="rim" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/><stop offset="0.35" stop-color="#ffffff" stop-opacity="0.08"/>
-      <stop offset="0.7" stop-color="#ffffff" stop-opacity="0.05"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.32"/>
+    <linearGradient id="shade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#16161a" stop-opacity="0.45"/><stop offset="0.35" stop-color="#16161a" stop-opacity="0"/><stop offset="0.7" stop-color="#16161a" stop-opacity="0"/><stop offset="1" stop-color="#16161a" stop-opacity="0.35"/>
     </linearGradient>
-    <radialGradient id="sheen" cx="0.5" cy="0" r="0.75">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.10"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="plateBack" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#d9d9dd"/><stop offset="1" stop-color="#7d7d84"/>
-    </linearGradient>
-    <linearGradient id="plateMid" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f4f4f6"/><stop offset="1" stop-color="#a9a9b0"/>
-    </linearGradient>
-    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/><stop offset="0.5" stop-color="#dcdce2" stop-opacity="0.62"/><stop offset="1" stop-color="#9c9ca6" stop-opacity="0.55"/>
-    </linearGradient>
-    <radialGradient id="amber" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#f3b46a" stop-opacity="0.95"/><stop offset="0.5" stop-color="#9a5a22" stop-opacity="0.55"/><stop offset="1" stop-color="#3a1f0a" stop-opacity="0"/>
-    </radialGradient>
     <radialGradient id="smoke" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#1a1a1e" stop-opacity="0.85"/><stop offset="1" stop-color="#1a1a1e" stop-opacity="0"/>
+      <stop offset="0" stop-color="#0d0d10" stop-opacity="0.9"/><stop offset="1" stop-color="#0d0d10" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.35"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.85"/>
+    <radialGradient id="amber" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffc27e" stop-opacity="1"/><stop offset="0.45" stop-color="#c5752c" stop-opacity="0.75"/><stop offset="1" stop-color="#5a2a08" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.35"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.9"/>
     </linearGradient>
-    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter>
-    <filter id="blur6" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>
-    <filter id="drop" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="10"/></filter>
-    <!-- Pena: ponta em cima, corpo arredondado, fenda e respiro. -->
-    <path id="nib" d="M300 112 C310 112 318 118 323 127 L370 228 C380 249 381 272 372 292 L340 360 C334 373 323 382 309 382 L291 382 C277 382 266 373 260 360 L228 292 C219 272 220 249 230 228 L277 127 C282 118 290 112 300 112 Z"/>
-    <clipPath id="nibClip"><use href="#nib"/></clipPath>
+    <filter id="soft" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="blur10" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
   </defs>
 
-  <!-- Sombra suave da base -->
-  <rect x="64" y="82" width="384" height="384" rx="104" fill="#000" opacity="0.45" filter="url(#drop)"/>
-  <!-- Base de vidro escuro -->
-  <rect x="56" y="56" width="400" height="400" rx="108" fill="url(#base)"/>
-  <rect x="56" y="56" width="400" height="400" rx="108" fill="url(#sheen)"/>
-  <rect x="57.5" y="57.5" width="397" height="397" rx="106.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
-
-  <!-- Camadas (como os objetos empilhados no desenho) -->
-  <rect x="132" y="200" width="74" height="112" rx="26" fill="url(#plateBack)" opacity="0.7"/>
-  <rect x="170" y="172" width="92" height="168" rx="30" fill="url(#plateMid)" opacity="0.9"/>
-  <rect x="170" y="172" width="92" height="168" rx="30" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="1.5"/>
-
-  <!-- Sombra da pena sobre as camadas -->
-  <use href="#nib" fill="#000" opacity="0.55" transform="translate(-10 8)" filter="url(#blur6)"/>
-  <!-- Pena de vidro fosco -->
+  <g transform="translate(244 268) rotate(-135) scale(1.13) translate(-256 -255)">
+  <!-- corpo de vidro fosco -->
   <use href="#nib" fill="url(#glass)"/>
-  <g clip-path="url(#nibClip)">
-    <!-- fumaça escura e reflexos âmbar dentro do vidro -->
-    <ellipse cx="258" cy="200" rx="62" ry="70" fill="url(#smoke)" filter="url(#soft)"/>
-    <ellipse cx="330" cy="300" rx="40" ry="50" fill="url(#smoke)" filter="url(#soft)" opacity="0.7"/>
-    <ellipse cx="270" cy="352" rx="70" ry="44" fill="url(#smoke)" filter="url(#soft)"/>
-    <ellipse cx="368" cy="262" rx="30" ry="78" fill="url(#amber)" filter="url(#blur6)"/>
-    <ellipse cx="262" cy="150" rx="22" ry="40" fill="url(#amber)" filter="url(#blur6)" opacity="0.55"/>
-    <ellipse cx="236" cy="372" rx="40" ry="18" fill="url(#amber)" filter="url(#blur6)" opacity="0.8"/>
-    <ellipse cx="300" cy="135" rx="22" ry="12" fill="#ffffff" opacity="0.7" filter="url(#glow)"/>
+  <g clip-path="url(#clip)">
+    <!-- fumaça escura dentro do vidro (dá profundidade e contraste em fundo claro) -->
+    <use href="#nib" fill="url(#shade)"/>
+    <!-- reflexos âmbar nas bordas, como na referência -->
+    <ellipse cx="398" cy="300" rx="44" ry="110" fill="url(#amber)" filter="url(#blur10)"/>
+    <ellipse cx="150" cy="420" rx="70" ry="34" fill="url(#amber)" filter="url(#blur10)" opacity="0.85"/>
+    <ellipse cx="206" cy="96" rx="26" ry="60" fill="url(#amber)" filter="url(#blur10)" opacity="0.5"/>
+    <!-- brilho na ponta -->
+    <ellipse cx="256" cy="46" rx="26" ry="16" fill="#ffffff" opacity="0.85" filter="url(#glow)"/>
   </g>
   <!-- fenda e respiro da pena -->
-  <path d="M300 138 L300 236" stroke="#1d1d22" stroke-opacity="0.45" stroke-width="3.5" stroke-linecap="round"/>
-  <circle cx="300" cy="250" r="12" fill="#151519" fill-opacity="0.6"/>
-  <circle cx="300" cy="250" r="12" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.5"/>
-  <!-- borda brilhante do vidro -->
-  <use href="#nib" fill="none" stroke="url(#edge)" stroke-width="3"/>
-  <use href="#nib" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="6" filter="url(#glow)"/>
+  <path d="M256 58 L256 262" stroke="#141418" stroke-opacity="0.85" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="256" cy="286" r="34" fill="#141418" fill-opacity="0.88"/>
+  <circle cx="256" cy="286" r="34" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="3"/>
+  <!-- borda: contorno escuro fino (lê em fundo claro) e luz por dentro (lê em fundo escuro) -->
+  <use href="#nib" fill="none" stroke="#1a1a1e" stroke-opacity="0.55" stroke-width="5"/>
+  <use href="#nib" fill="none" stroke="url(#rim)" stroke-width="5" transform="translate(256 255) scale(0.975) translate(-256 -255)"/>
+  <use href="#nib" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="10" filter="url(#glow)" transform="translate(256 255) scale(0.96) translate(-256 -255)"/>
+  </g>
 </svg>
