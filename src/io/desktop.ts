@@ -22,7 +22,8 @@ export interface DesktopBridge {
   /** Pedido de fechar a janela: o editor pergunta sobre alterações e responde com confirmClose. */
   onCloseRequest?: (callback: () => void) => () => void;
   confirmClose?: () => void;
-  onOpenFile: (callback: (file: { name: string; content: string; path?: string }) => void) => () => void;
+  /** Sem `content`: arquivo de outro formato (.cdr etc.), aberto pelo caminho. */
+  onOpenFile: (callback: (file: { name: string; content?: string; path?: string }) => void) => () => void;
   openDialog: () => Promise<{ ok: true; file: { kind: 'project'; path: string; name: string; content: string } | { kind: 'svg'; name: string; source: string; content: string; bytes?: Uint8Array } | { kind: 'pdf'; name: string; source: string; content: string; bytes: Uint8Array; pages: number } | { kind: 'foreign'; name: string; source: string; bytes: Uint8Array } } | { ok: false; canceled?: boolean; error?: string }>;
   openPath?: (path: string) => Promise<{ ok: true; file: { kind: 'project'; path: string; name: string; content: string } | { kind: 'svg'; name: string; source: string; content: string; bytes?: Uint8Array } | { kind: 'pdf'; name: string; source: string; content: string; bytes: Uint8Array; pages: number } | { kind: 'foreign'; name: string; source: string; bytes: Uint8Array } } | { ok: false; canceled?: boolean; error?: string }>;
   /** `backup`: antes de sobrescrever, copia o arquivo anterior para "Cópia_de_segurança_de_<nome>" (como o CorelDRAW). */

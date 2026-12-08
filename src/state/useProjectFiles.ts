@@ -133,8 +133,9 @@ export function useProjectFiles() {
     latest.current.openTab(document, opened);
     setError(false); setMessage('');
   }
-  // No aplicativo instalado, projetos abertos pelo Windows (duplo clique no arquivo) chegam por aqui.
+  // No aplicativo instalado, arquivos abertos pelo Windows (duplo clique no arquivo) chegam por aqui; .cdr e outros formatos seguem o Abrir recente.
   useEffect(() => desktop?.onOpenFile(opened => {
+    if (opened.content === undefined) { if (opened.path) window.dispatchEvent(new CustomEvent('vectorstudio:open-recent', { detail: opened.path })); return; }
     try { load(parseProject(opened.content), opened.path ? { path: opened.path, name: opened.name } : null, `Projeto ${opened.name} aberto.`); }
     catch (cause) { report(cause, 'Não foi possível abrir o projeto.'); }
   }), []);

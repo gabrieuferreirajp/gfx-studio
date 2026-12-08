@@ -19,11 +19,14 @@ let window = null;
 const pendingFiles = [];
 // Projeto do GFX Studio: .gfxs (as versões antigas gravavam .vectorstudio, que continua abrindo).
 const isProject = file => /\.(?:gfxs|vectorstudio)$/i.test(file);
-const projectArgument = argv => argv.slice(1).find(arg => isProject(arg) && fs.existsSync(arg));
+// Arquivo aberto pelo Windows (duplo clique ou "Abrir com"): projeto ou outro formato que o GFX Studio abre (.cdr etc.).
+const projectArgument = argv => argv.slice(1).find(arg => OPENABLE.test(arg) && fs.existsSync(arg));
 
 function sendFile(file) {
   if (!file) return;
   try {
+    // Outros formatos (.cdr etc.): a janela abre pelo mesmo caminho do "Abrir recente", que converte o arquivo.
+    if (!isProject(file)) { const payload = { name: path.basename(file), path: file }; if (window && !window.webContents.isLoading()) window.webContents.send('vs:open-file', payload); else pendingFiles.push(payload); return; }
     const stats = fs.statSync(file);
     if (stats.size > 10 * 1024 * 1024) throw new Error('O arquivo excede o limite de 10 MB.');
     const payload = { name: path.basename(file), path: file, content: fs.readFileSync(file, 'utf8') };

@@ -142,6 +142,13 @@
         "description": "Projeto do GFX Studio",
         "role": "Editor",
         "icon": "build/icon.ico"
+      },
+      {
+        "ext": "cdr",
+        "name": "Desenho CorelDRAW (GFX Studio)",
+        "description": "Desenho do CorelDRAW",
+        "role": "Editor",
+        "icon": "build/icon.ico"
       }
     ]
   },
