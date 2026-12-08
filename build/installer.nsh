@@ -1,4 +1,4 @@
-; Miniaturas dos projetos (.gfxs e .vectorstudio) no Explorador do Windows: registra o provedor
+; Miniaturas dos projetos (.gfxs e .vectorstudio) e dos .cdr no Explorador do Windows: registra o provedor
 ; resources\thumbs\GfxThumbnail.dll (COM do .NET Framework 4, que já vem no Windows). Ver build/thumbs/GfxThumbnail.cs.
 !include "WordFunc.nsh"
 !define GFX_THUMB_CLSID "{361a5dd4-1f6c-4336-9e32-cd4d9f01174c}"
@@ -19,6 +19,10 @@
   WriteRegStr SHCTX "Software\Classes\CLSID\${GFX_THUMB_CLSID}\InprocServer32\1.0.0.0" "CodeBase" "file:///$R0"
   WriteRegStr SHCTX "Software\Classes\.gfxs\ShellEx\${GFX_THUMB_IID}" "" "${GFX_THUMB_CLSID}"
   WriteRegStr SHCTX "Software\Classes\.vectorstudio\ShellEx\${GFX_THUMB_IID}" "" "${GFX_THUMB_CLSID}"
+  ; .cdr: a prévia que o CorelDRAW grava dentro do arquivo. A chave em SystemFileAssociations do usuário passa
+  ; na frente da mesma chave da máquina (onde o TraceDraw registra a miniatura dele).
+  WriteRegStr SHCTX "Software\Classes\.cdr\ShellEx\${GFX_THUMB_IID}" "" "${GFX_THUMB_CLSID}"
+  WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\.cdr\ShellEx\${GFX_THUMB_IID}" "" "${GFX_THUMB_CLSID}"
   ; Avisa o Explorador para recarregar associações e miniaturas.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 !macroend
@@ -26,6 +30,8 @@
 !macro customUnInstall
   DeleteRegKey SHCTX "Software\Classes\.gfxs\ShellEx\${GFX_THUMB_IID}"
   DeleteRegKey SHCTX "Software\Classes\.vectorstudio\ShellEx\${GFX_THUMB_IID}"
+  DeleteRegKey SHCTX "Software\Classes\.cdr\ShellEx\${GFX_THUMB_IID}"
+  DeleteRegKey SHCTX "Software\Classes\SystemFileAssociations\.cdr\ShellEx\${GFX_THUMB_IID}"
   DeleteRegKey SHCTX "Software\Classes\CLSID\${GFX_THUMB_CLSID}"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 !macroend
