@@ -394,6 +394,9 @@ export function ringsToCommands(rings: Ring[], tol: number): PathCommand[] {
     for (let i = 0; i < n; i++) if (L[i] > 8 * tol && L[i] > 3 * Math.max(L[(i - 1 + n) % n], L[(i + 1) % n])) { const t = norm(sub(P[(i + 1) % n], P[i])); if (tangent[i] === undefined) tangent[i] = t; if (tangent[(i + 1) % n] === undefined) tangent[(i + 1) % n] = t; }
     // Contorno todo suave: quatro emendas com tangentes centrais (um círculo vira quatro curvas).
     if (!tangent.some(t => t !== undefined)) for (let k = 0; k < 4; k++) { const i = Math.floor(k * n / 4); tangent[i] = norm(sub(P[(i + 1) % n], P[(i - 1 + n) % n])); }
+    // Uma emenda só (ex.: um único canto vivo): o trecho iria dela até ela mesma e viraria uma "reta" de comprimento
+    // zero — a forma sumia. Acrescenta emendas suaves espalhadas pelo contorno.
+    if (tangent.filter(t => t !== undefined).length < 2) { const s = tangent.findIndex(t => t !== undefined); for (let k = 1; k < 4; k++) { const i = (s + Math.floor(k * n / 4)) % n; if (tangent[i] === undefined) tangent[i] = norm(sub(P[(i + 1) % n], P[(i - 1 + n) % n])); } }
     const breaks = tangent.flatMap((t, i) => t === undefined ? [] : [i]);
     out.push({ type: 'M', x: P[breaks[0]].x, y: P[breaks[0]].y });
     for (let k = 0; k < breaks.length; k++) {

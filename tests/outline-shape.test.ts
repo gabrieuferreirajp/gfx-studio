@@ -50,3 +50,9 @@ test('contorno por fora fica todo do lado de fora da forma', () => {
   const b = box(sq);
   assert.ok(near(b.x, -10) && near(b.width, 120), JSON.stringify(b));
 });
+test('curva com ponta redonda e um só canto vivo não some ao converter', () => {
+  // Caso real: o contorno do traço tinha uma única emenda e o ajuste de curvas o reduzia a um ponto.
+  const o = path([{ type: 'M', x: 118.1, y: 141.36 }, { type: 'C', x1: 0.12, y1: 169.2, x2: 101.8, y2: 108.48, x: 73.2, y: 113.63 }], { strokeWidth: 7.5, strokeCap: 'round', strokeJoin: 'miter' });
+  const b = box(o);
+  assert.ok(b.width > 40 && b.height > 20, JSON.stringify(b));
+});
